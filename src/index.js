@@ -1715,12 +1715,23 @@ app.get('/api/comparison', async (req, res) => {
 // Stats Endpoints
 // =============================================================================
 
+// Short-lived cache for slow whole-table stats queries; concurrent callers share one run.
+const statsCache = new Map();
+function cachedStats(key, ttlMs, fn) {
+    const hit = statsCache.get(key);
+    if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
+    const promise = fn();
+    statsCache.set(key, { at: Date.now(), promise });
+    promise.catch(() => statsCache.delete(key));
+    return promise;
+}
+
 // Aggregated network overview (ClickHouse stats + in-memory state)
 app.get('/api/stats/overview', async (req, res) => {
     try {
         const allowed = ['1h', '24h', '7d', 'all'];
         const range = allowed.includes(req.query.range) ? req.query.range : '1h';
-        const stats = await clickHouseClient.queryNetworkStats(range);
+        const stats = await cachedStats(`overview:${range}`, 60 * 1000, () => clickHouseClient.queryNetworkStats(range));
         res.json({
             ...(stats || {}),
             clickhouse_connected: clickHouseClient.isConnected(),
@@ -1788,7 +1799,8 @@ if (GATEWAY_URL) {
             // Add ClickHouse comparison
             let comparison = null;
             try {
-                const chResult = await clickHouseClient.query({
+                // Full-table scan (~16 s on 27M rows): cache for 10 minutes.
+                const rows = await cachedStats('archive-comparison', 10 * 60 * 1000, async () => (await clickHouseClient.query({
                     query: `
                         SELECT
                             count() as total,
@@ -1800,8 +1812,7 @@ if (GATEWAY_URL) {
                         WHERE timestamp > '2020-01-01'
                     `,
                     format: 'JSONEachRow'
-                });
-                const rows = await chResult.json();
+                })).json());
                 if (rows.length > 0) {
                     const r = rows[0];
                     comparison = {
@@ -2033,10 +2044,10 @@ app.get('/api/stats/contribution', async (req, res) => {
     try {
         const allowed = ['1h', '24h', '7d', 'all'];
         const range = allowed.includes(req.query.range) ? req.query.range : '1h';
-        const [bySource, byType] = await Promise.all([
+        const [bySource, byType] = await cachedStats(`contribution:${range}`, 60 * 1000, () => Promise.all([
             clickHouseClient.queryContribution(range),
             clickHouseClient.queryContributionByType(range)
-        ]);
+        ]));
         res.json({
             by_source: bySource || { local: {}, p2p: {} },
             by_type: byType?.by_type || { local: {}, p2p: {} },
