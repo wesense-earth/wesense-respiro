@@ -11549,7 +11549,7 @@ class Respiro {
         const totalDays = archive.total_days || 0;
         const totalBlobs = archive.total_blobs || 0;
         const lastCycle = archive.last_archive_cycle;
-        const totalGaps = regions.reduce((sum, r) => sum + (r.gaps?.length || 0), 0);
+        const totalGaps = regions.reduce((sum, r) => sum + r.gap_count, 0);
 
         let summaryHtml = `
             <div class="archive-summary">
@@ -11598,7 +11598,7 @@ class Respiro {
                         cmp = (a.latest || '').localeCompare(b.latest || '');
                         break;
                     case 'gaps':
-                        cmp = (a.gaps?.length || 0) - (b.gaps?.length || 0);
+                        cmp = a.gap_count - b.gap_count;
                         break;
                 }
                 return sort.asc ? cmp : -cmp;
@@ -11620,7 +11620,7 @@ class Respiro {
                     </thead>
                     <tbody>
                         ${sorted.map(r => {
-                            const gapCount = r.gaps?.length || 0;
+                            const gapCount = r.gap_count;
                             const gapClass = gapCount === 0 ? 'no-gaps' : 'has-gaps';
                             const gapTitle = gapCount > 0
                                 ? `Missing ${gapCount}/48 30-min windows in last 24h: ${r.gaps.slice(0, 5).join(', ')}${gapCount > 5 ? ` +${gapCount - 5} more` : ''}`
