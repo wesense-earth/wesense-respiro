@@ -11006,7 +11006,7 @@ class Respiro {
                 this.statsTimeRange = btn.dataset.statsRange;
                 pills.querySelectorAll('.time-nav-btn').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
-                this.loadStats();
+                this.loadStats(true);
             });
         }
 
@@ -11017,7 +11017,8 @@ class Respiro {
         }
     }
 
-    async loadStats() {
+    // rangeOnly: refetch just the two range-dependent requests (time pills); the rest don't change with the range.
+    async loadStats(rangeOnly = false) {
         const rangeLabel = document.getElementById('statsRangeLabel');
         if (rangeLabel) {
             const names = { '1h': 'the last hour', '24h': 'the last 24 hours', '7d': 'the last 7 days', 'all': 'all time' };
@@ -11046,13 +11047,16 @@ class Respiro {
             .catch(() => {});
 
         // Fire all requests in parallel — each re-renders the page as it arrives
-        const all = Promise.all([
+        const rangeLoads = [
             load(`/api/stats/overview?range=${this.statsTimeRange}`, 'ov'),
+            load(`/api/stats/contribution?range=${this.statsTimeRange}`, 'co'),
+        ];
+        const all = rangeOnly ? Promise.all(rangeLoads) : Promise.all([
+            ...rangeLoads,
             load('/api/stats/orbitdb', 'ob'),
             load('/api/stats/zenoh', 'ze'),
             load('/api/stats/nodes', 'no'),
             load('/api/stats/trust', 'tr'),
-            load(`/api/stats/contribution?range=${this.statsTimeRange}`, 'co'),
             load('/api/stats/containers', 'ct'),
             load('/api/stats/network', 'nw'),
             load('/api/stats/iroh', 'ir'),
