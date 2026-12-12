@@ -1715,23 +1715,12 @@ app.get('/api/comparison', async (req, res) => {
 // Stats Endpoints
 // =============================================================================
 
-// Short-lived cache for slow whole-table stats queries; concurrent callers share one run.
-const statsCache = new Map();
-function cachedStats(key, ttlMs, fn) {
-    const hit = statsCache.get(key);
-    if (hit && Date.now() - hit.at < ttlMs) return hit.promise;
-    const promise = fn();
-    statsCache.set(key, { at: Date.now(), promise });
-    promise.catch(() => statsCache.delete(key));
-    return promise;
-}
-
 // Aggregated network overview (ClickHouse stats + in-memory state)
 app.get('/api/stats/overview', async (req, res) => {
     try {
         const allowed = ['1h', '24h', '7d', 'all'];
         const range = allowed.includes(req.query.range) ? req.query.range : '1h';
-        const stats = await cachedStats(`overview:${range}`, 60 * 1000, () => clickHouseClient.queryNetworkStats(range));
+        const stats = await clickHouseClient.queryNetworkStats(range);
         res.json({
             ...(stats || {}),
             clickhouse_connected: clickHouseClient.isConnected(),
@@ -1799,20 +1788,20 @@ if (GATEWAY_URL) {
             // Add ClickHouse comparison
             let comparison = null;
             try {
-                // Full-table scan (~16 s on 27M rows): cache for 10 minutes.
-                const rows = await cachedStats('archive-comparison', 10 * 60 * 1000, async () => (await clickHouseClient.query({
+                // Daily rollup (migration 012), not a scan of sensor_readings.
+                const rows = await (await clickHouseClient.query({
                     query: `
                         SELECT
-                            count() as total,
-                            countIf(signature != '' AND geo_country != '' AND geo_subdivision != '') as archivable,
-                            min(toDate(timestamp)) as earliest,
-                            max(toDate(timestamp)) as latest,
-                            uniqExact(geo_country, geo_subdivision, toDate(timestamp)) as total_days
-                        FROM sensor_readings
-                        WHERE timestamp > '2020-01-01'
+                            sum(reading_count) as total,
+                            sum(archivable_count) as archivable,
+                            min(day) as earliest,
+                            max(day) as latest,
+                            uniqExact(geo_country, geo_subdivision, day) as total_days
+                        FROM stats_daily
+                        WHERE day > '2020-01-01'
                     `,
                     format: 'JSONEachRow'
-                })).json());
+                })).json();
                 if (rows.length > 0) {
                     const r = rows[0];
                     comparison = {
@@ -1906,14 +1895,15 @@ app.get('/api/stats/storage', async (req, res) => {
 
             // Sensor readings summary
             const sensorResult = await clickHouseClient.query({
+                // Daily rollup (migration 012), not a scan of sensor_readings.
                 query: `SELECT
-                    count() as rows,
-                    min(timestamp) as earliest,
-                    max(timestamp) as latest,
-                    uniq(device_id) as devices,
-                    uniq(geo_country) as countries,
-                    uniq(geo_country, geo_subdivision) as regions
-                FROM wesense.sensor_readings`,
+                    sum(reading_count) as rows,
+                    min(day) as earliest,
+                    max(latest_timestamp) as latest,
+                    uniqExactMerge(devices) as devices,
+                    uniqExactIf(geo_country, geo_country != '') as countries,
+                    uniqExactIf(concat(geo_country, '-', geo_subdivision), geo_country != '' AND geo_subdivision != '') as regions
+                FROM wesense.stats_daily`,
                 format: 'JSONEachRow'
             });
             const sensorRows = await sensorResult.json();
@@ -1921,11 +1911,13 @@ app.get('/api/stats/storage', async (req, res) => {
 
             // Compute disk sizes from system.parts if available
             let sensorDiskSize = null;
+            let sensorRowsStored = 0;
             let systemLogsDiskSize = null;
             let totalDiskSize = null;
             if (diskStats) {
                 const sensorParts = diskStats.filter(r => r.database === 'wesense' && r.table === 'sensor_readings');
                 const sensorBytes = sensorParts.reduce((s, r) => s + Number(r.bytes || 0), 0);
+                sensorRowsStored = sensorParts.reduce((s, r) => s + Number(r.rows || 0), 0);
                 sensorDiskSize = sensorBytes > 0 ? formatBytes(sensorBytes) : null;
 
                 const systemParts = diskStats.filter(r => r.database === 'system');
@@ -1938,7 +1930,8 @@ app.get('/api/stats/storage', async (req, res) => {
 
             storage.clickhouse = {
                 sensor_readings: {
-                    rows: Number(sensor.rows || 0),
+                    // Stored rows from the table's parts when readable; otherwise readings received.
+                    rows: diskStats ? sensorRowsStored : Number(sensor.rows || 0),
                     disk_size: sensorDiskSize,
                     devices: Number(sensor.devices || 0),
                     countries: Number(sensor.countries || 0),
@@ -2044,10 +2037,10 @@ app.get('/api/stats/contribution', async (req, res) => {
     try {
         const allowed = ['1h', '24h', '7d', 'all'];
         const range = allowed.includes(req.query.range) ? req.query.range : '1h';
-        const [bySource, byType] = await cachedStats(`contribution:${range}`, 60 * 1000, () => Promise.all([
+        const [bySource, byType] = await Promise.all([
             clickHouseClient.queryContribution(range),
             clickHouseClient.queryContributionByType(range)
-        ]));
+        ]);
         res.json({
             by_source: bySource || { local: {}, p2p: {} },
             by_type: byType?.by_type || { local: {}, p2p: {} },
