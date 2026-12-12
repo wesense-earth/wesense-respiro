@@ -1185,55 +1185,67 @@ class ClickHouseClient {
             const isAll = range === 'all';
             const intervalMinutes = isAll ? null : this._statsRangeToMinutes(range);
 
-            const query = isAll ? `
+            // Whole-history figures come from the daily rollup (migration 012), not a scan
+            // of sensor_readings. Windowed figures read only the window.
+            const allTimeQuery = `
                 SELECT
-                    uniqExact(device_id) as total_devices,
-                    uniqExact(device_id) as active_devices,
-                    count() as readings_in_range,
-                    round(count() / (dateDiff('minute', min(timestamp), now()) + 1.0), 1) as readings_per_minute,
+                    uniqExactMerge(devices) as total_devices,
+                    sum(reading_count) as total_readings_all_time,
                     uniqExactIf(geo_country, geo_country != '') as countries,
                     uniqExactIf(concat(geo_country, '-', geo_subdivision), geo_country != '' AND geo_subdivision != '') as regions,
-                    uniqExact(reading_type) as reading_types_active,
-                    max(timestamp) as latest_reading,
-                    count() as total_readings_all_time
-                FROM sensor_readings
-            ` : `
-                SELECT
-                    uniqExact(device_id) as total_devices,
-                    uniqExactIf(device_id, timestamp > now() - ${interval}) as active_devices,
-                    countIf(timestamp > now() - ${interval}) as readings_in_range,
-                    round(countIf(timestamp > now() - ${interval}) / ${intervalMinutes}.0, 1) as readings_per_minute,
-                    uniqExactIf(geo_country, geo_country != '') as countries,
-                    uniqExactIf(concat(geo_country, '-', geo_subdivision), geo_country != '' AND geo_subdivision != '') as regions,
-                    uniqExactIf(reading_type, timestamp > now() - ${interval}) as reading_types_active,
-                    max(timestamp) as latest_reading,
-                    count() as total_readings_all_time
-                FROM sensor_readings
+                    uniqExact(reading_type) as reading_types,
+                    max(latest_timestamp) as latest_reading,
+                    dateDiff('minute', toDateTime(min(day)), now()) + 1 as minutes_since_first
+                FROM stats_daily
             `;
 
-            const sourceQuery = `
+            const windowQuery = `
+                SELECT
+                    uniqExact(device_id) as active_devices,
+                    count() as readings_in_range,
+                    uniqExact(reading_type) as reading_types_active
+                FROM sensor_readings
+                WHERE timestamp > now() - ${interval}
+            `;
+
+            const sourceQuery = isAll ? `
+                SELECT
+                    data_source,
+                    argMaxMerge(data_source_name) as data_source_name,
+                    uniqExactMerge(devices) as device_count
+                FROM stats_daily
+                WHERE data_source != ''
+                GROUP BY data_source
+                ORDER BY device_count DESC
+            ` : `
                 SELECT
                     data_source,
                     argMax(data_source_name, timestamp) as data_source_name,
                     uniqExact(device_id) as device_count
                 FROM sensor_readings
-                ${isAll ? '' : `WHERE timestamp > now() - ${interval}`}
-                ${isAll ? 'WHERE' : 'AND'} data_source != ''
+                WHERE timestamp > now() - ${interval} AND data_source != ''
                 GROUP BY data_source
                 ORDER BY device_count DESC
             `;
 
-            const [statsResult, sourceResult] = await Promise.all([
-                this.client.query({ query, format: 'JSONEachRow' }),
+            const [allTimeResult, windowResult, sourceResult] = await Promise.all([
+                this.client.query({ query: allTimeQuery, format: 'JSONEachRow' }),
+                isAll ? null : this.client.query({ query: windowQuery, format: 'JSONEachRow' }),
                 this.client.query({ query: sourceQuery, format: 'JSONEachRow' })
             ]);
 
-            const statsRows = await statsResult.json();
+            const allTimeRows = await allTimeResult.json();
+            const windowRows = isAll ? null : await windowResult.json();
             const sourceRows = await sourceResult.json();
 
-            if (statsRows.length === 0) return null;
+            if (allTimeRows.length === 0) return null;
 
-            const row = statsRows[0];
+            const row = allTimeRows[0];
+            const totalDevices = parseInt(row.total_devices);
+            const totalReadings = parseInt(row.total_readings_all_time);
+            const inRange = isAll
+                ? { active_devices: totalDevices, readings_in_range: totalReadings, reading_types_active: parseInt(row.reading_types), minutes: parseInt(row.minutes_since_first) }
+                : { ...windowRows[0], minutes: intervalMinutes };
             const dataSources = {};
             for (const src of sourceRows) {
                 dataSources[src.data_source] = {
@@ -1244,18 +1256,18 @@ class ClickHouseClient {
 
             return {
                 range,
-                total_devices: parseInt(row.total_devices),
-                active_devices: parseInt(row.active_devices),
-                readings_in_range: parseInt(row.readings_in_range),
-                readings_per_minute: parseFloat(row.readings_per_minute),
+                total_devices: totalDevices,
+                active_devices: parseInt(inRange.active_devices),
+                readings_in_range: parseInt(inRange.readings_in_range),
+                readings_per_minute: Math.round(parseInt(inRange.readings_in_range) / inRange.minutes * 10) / 10,
                 data_sources: dataSources,
                 coverage: {
                     countries: parseInt(row.countries),
                     regions: parseInt(row.regions)
                 },
-                reading_types_active: parseInt(row.reading_types_active),
+                reading_types_active: parseInt(inRange.reading_types_active),
                 latest_reading: this._toISOString(row.latest_reading),
-                total_readings_all_time: parseInt(row.total_readings_all_time)
+                total_readings_all_time: totalReadings
             };
 
         } catch (error) {
@@ -1276,7 +1288,18 @@ class ClickHouseClient {
         try {
             const interval = this._statsRangeToInterval(range);
             const isAll = range === 'all';
-            const query = `
+            // 'all' reads the daily rollup (migration 012); windows read only the window.
+            const query = isAll ? `
+                SELECT
+                    received_via,
+                    data_source,
+                    argMaxMerge(data_source_name) as data_source_name,
+                    uniqExactMerge(devices) as device_count,
+                    sum(reading_count) as reading_count
+                FROM stats_daily
+                GROUP BY received_via, data_source
+                ORDER BY received_via, device_count DESC
+            ` : `
                 SELECT
                     received_via,
                     data_source,
@@ -1284,7 +1307,7 @@ class ClickHouseClient {
                     uniqExact(device_id) as device_count,
                     count() as reading_count
                 FROM sensor_readings
-                ${isAll ? '' : `WHERE timestamp > now() - ${interval}`}
+                WHERE timestamp > now() - ${interval}
                 GROUP BY received_via, data_source
                 ORDER BY received_via, device_count DESC
             `;
@@ -1339,14 +1362,25 @@ class ClickHouseClient {
 
             // For 'all', we need to compute totalSlots from the data
             if (isAll) {
-                const spanQuery = `SELECT dateDiff('day', min(timestamp), now()) + 1 as total_days FROM sensor_readings`;
+                const spanQuery = `SELECT dateDiff('day', min(day), today()) + 1 as total_days FROM stats_daily`;
                 const spanResult = await this.client.query({ query: spanQuery, format: 'JSONEachRow' });
                 const spanRows = await spanResult.json();
                 totalSlots = spanRows.length > 0 ? parseInt(spanRows[0].total_days) || 1 : 1;
             }
 
             // Query A: per-reading-type coverage for local and p2p
-            const typeQuery = `
+            // 'all' reads the daily rollup (migration 012), one slot per day; windows read only the window.
+            const typeQuery = isAll ? `
+                SELECT
+                    received_via,
+                    reading_type,
+                    uniqExactMerge(devices) as device_count,
+                    sum(reading_count) as reading_count,
+                    uniqExact(day) as active_slots
+                FROM stats_daily
+                GROUP BY received_via, reading_type
+                ORDER BY received_via, reading_count DESC
+            ` : `
                 SELECT
                     received_via,
                     reading_type,
@@ -1354,14 +1388,14 @@ class ClickHouseClient {
                     count() as reading_count,
                     uniqExact(toStartOfInterval(timestamp, ${slot})) as active_slots
                 FROM sensor_readings
-                ${isAll ? '' : `WHERE timestamp > now() - ${interval}`}
+                WHERE timestamp > now() - ${interval}
                 GROUP BY received_via, reading_type
                 ORDER BY received_via, reading_count DESC
             `;
 
             // Query B: all-time known reading types (for showing missing types)
             const allTypesQuery = `
-                SELECT DISTINCT reading_type FROM sensor_readings
+                SELECT DISTINCT reading_type FROM stats_daily
             `;
 
             const [typeResult, allTypesResult] = await Promise.all([
