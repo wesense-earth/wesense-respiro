@@ -2036,6 +2036,13 @@
             margin: 0;
         }
 
+        .stats-range-label {
+            flex: 1;
+            margin-left: 16px;
+            font-size: 14px;
+            color: var(--text-secondary);
+        }
+
         .stats-header-controls {
             display: flex;
             align-items: center;
@@ -8909,10 +8916,11 @@
             <div id="statsView" class="dash-view">
                 <div class="stats-header">
                     <h2>Network Stats</h2>
+                    <span class="stats-range-label" id="statsRangeLabel"></span>
                     <div class="stats-header-controls">
                         <div class="stats-time-pills" id="statsTimePills">
-                            <button class="time-nav-btn active" data-stats-range="1h">1h</button>
-                            <button class="time-nav-btn" data-stats-range="24h">24h</button>
+                            <button class="time-nav-btn" data-stats-range="1h">1h</button>
+                            <button class="time-nav-btn active" data-stats-range="24h">24h</button>
                             <button class="time-nav-btn" data-stats-range="7d">7d</button>
                             <button class="time-nav-btn" data-stats-range="all">All</button>
                         </div>
