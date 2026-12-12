@@ -10985,7 +10985,7 @@ class Respiro {
     // =========================================================================
 
     setupStats() {
-        this.statsTimeRange = '1h';
+        this.statsTimeRange = '24h';
 
         // Debug toggle
         const toggle = document.getElementById('statsDebugToggle');
@@ -11018,6 +11018,11 @@ class Respiro {
     }
 
     async loadStats() {
+        const rangeLabel = document.getElementById('statsRangeLabel');
+        if (rangeLabel) {
+            const names = { '1h': 'the last hour', '24h': 'the last 24 hours', '7d': 'the last 7 days', 'all': 'all time' };
+            rangeLabel.textContent = `Showing ${names[this.statsTimeRange]}`;
+        }
         const refreshBtn = document.getElementById('statsRefreshBtn');
         if (refreshBtn) refreshBtn.classList.add('loading');
 
@@ -11042,12 +11047,12 @@ class Respiro {
 
         // Fire all requests in parallel — each re-renders the page as it arrives
         const all = Promise.all([
-            load(`/api/stats/overview?range=${this.statsTimeRange || '1h'}`, 'ov'),
+            load(`/api/stats/overview?range=${this.statsTimeRange}`, 'ov'),
             load('/api/stats/orbitdb', 'ob'),
             load('/api/stats/zenoh', 'ze'),
             load('/api/stats/nodes', 'no'),
             load('/api/stats/trust', 'tr'),
-            load(`/api/stats/contribution?range=${this.statsTimeRange || '1h'}`, 'co'),
+            load(`/api/stats/contribution?range=${this.statsTimeRange}`, 'co'),
             load('/api/stats/containers', 'ct'),
             load('/api/stats/network', 'nw'),
             load('/api/stats/iroh', 'ir'),
