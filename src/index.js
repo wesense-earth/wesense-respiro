@@ -1726,12 +1726,59 @@ function cachedStats(key, ttlMs, fn) {
     return promise;
 }
 
+// Stats responses are served from memory and recomputed in the background, so a page view
+// never waits on ClickHouse or the other services, however many users there are. Only the
+// in-process warmer (which knows the token) can bypass the cache. An entry older than
+// STATS_MAX_AGE_MS is treated as missing, so a broken warmer shows up as slow/failing
+// requests instead of silently serving old numbers.
+const STATS_WARM_INTERVAL_MS = 30 * 1000;
+const STATS_MAX_AGE_MS = 5 * 60 * 1000;
+const STATS_WARM_TOKEN = require('crypto').randomBytes(16).toString('hex');
+const statsResponses = new Map();
+
+app.use('/api/stats', (req, res, next) => {
+    if (req.method !== 'GET') return next();
+    const key = req.originalUrl;
+    const warming = req.get('x-stats-warm') === STATS_WARM_TOKEN;
+    const hit = statsResponses.get(key);
+    if (hit && !warming && Date.now() - hit.at < STATS_MAX_AGE_MS) return res.json(hit.body);
+    const send = res.json.bind(res);
+    res.json = (body) => {
+        if (res.statusCode === 200) statsResponses.set(key, { at: Date.now(), body });
+        return send(body);
+    };
+    next();
+});
+
+async function warmStatsLoop(port) {
+    const ranges = ['1h', '24h', '7d', 'all'];
+    const paths = [
+        ...ranges.flatMap(r => [`overview?range=${r}`, `contribution?range=${r}`]),
+        'orbitdb', 'zenoh', 'nodes', 'trust', 'containers', 'network', 'iroh',
+        'stores', 'replication', 'zenoh-bridge', 'archive', 'storage',
+    ];
+    for (;;) {
+        for (const p of paths) {
+            try {
+                const resp = await fetch(`http://127.0.0.1:${port}/api/stats/${p}`, {
+                    headers: { 'x-stats-warm': STATS_WARM_TOKEN },
+                    signal: AbortSignal.timeout(60000),
+                });
+                await resp.arrayBuffer();
+            } catch (error) {
+                console.error(`Stats warm failed (${p}):`, error.message);
+            }
+        }
+        await new Promise(r => setTimeout(r, STATS_WARM_INTERVAL_MS));
+    }
+}
+
 // Aggregated network overview (ClickHouse stats + in-memory state)
 app.get('/api/stats/overview', async (req, res) => {
     try {
         const allowed = ['1h', '24h', '7d', 'all'];
         const range = allowed.includes(req.query.range) ? req.query.range : '1h';
-        const stats = await cachedStats(`overview:${range}`, 60 * 1000, () => clickHouseClient.queryNetworkStats(range));
+        const stats = await clickHouseClient.queryNetworkStats(range);
         res.json({
             ...(stats || {}),
             clickhouse_connected: clickHouseClient.isConnected(),
@@ -2044,10 +2091,10 @@ app.get('/api/stats/contribution', async (req, res) => {
     try {
         const allowed = ['1h', '24h', '7d', 'all'];
         const range = allowed.includes(req.query.range) ? req.query.range : '1h';
-        const [bySource, byType] = await cachedStats(`contribution:${range}`, 60 * 1000, () => Promise.all([
+        const [bySource, byType] = await Promise.all([
             clickHouseClient.queryContribution(range),
             clickHouseClient.queryContributionByType(range)
-        ]));
+        ]);
         res.json({
             by_source: bySource || { local: {}, p2p: {} },
             by_type: byType?.by_type || { local: {}, p2p: {} },
@@ -3097,6 +3144,7 @@ const HOST = process.env.HOST || '0.0.0.0';
 
 const server = app.listen(PORT, HOST, async () => {
     console.log(`WeSense Respiro running at http://${HOST}:${PORT}`);
+    warmStatsLoop(PORT);
 
     // Start background pre-computation (waits for ClickHouse connection internally)
     await startRegionRefreshLoop();
