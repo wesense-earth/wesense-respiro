@@ -2200,6 +2200,9 @@ function dockerApiRequest(path) {
 /**
  * Calculate CPU% from Docker stats counters
  */
+// Window over which container CPU use is measured
+const CPU_SAMPLE_MS = 200;
+
 function calculateCpuPercent(stats) {
     const cpuDelta = stats.cpu_stats.cpu_usage.total_usage - stats.precpu_stats.cpu_usage.total_usage;
     const systemDelta = stats.cpu_stats.system_cpu_usage - stats.precpu_stats.system_cpu_usage;
@@ -2228,7 +2231,12 @@ app.get('/api/stats/containers', async (req, res) => {
         // Fetch stats for all containers in parallel
         const statsPromises = containers.map(async (container) => {
             try {
-                const stats = await dockerApiRequest(`/containers/${container.Id}/stats?stream=false`);
+                // Two instant samples taken here: Docker's own two-sample call waits about 2 s.
+                const statsPath = `/containers/${container.Id}/stats?stream=false&one-shot=true`;
+                const first = await dockerApiRequest(statsPath);
+                await new Promise(resolve => setTimeout(resolve, CPU_SAMPLE_MS));
+                const stats = await dockerApiRequest(statsPath);
+                stats.precpu_stats = first.cpu_stats;
                 const name = (container.Names[0] || '').replace(/^\//, '');
                 const memUsed = stats.memory_stats.usage || 0;
                 const memLimit = stats.memory_stats.limit || 0;
