@@ -2448,7 +2448,7 @@ class RoomDetailsSidebar {
 
         // Pressure
         if (room.pressure != null) {
-            document.getElementById('roomPressureValue').textContent = Math.round(room.pressure);
+            document.getElementById('roomPressureValue').textContent = room.pressure.toFixed(2);
             document.getElementById('roomPressureCard').style.display = 'block';
         } else {
             document.getElementById('roomPressureCard').style.display = 'none';
@@ -2786,7 +2786,7 @@ class RoomDetailsSidebar {
             if (sensor.temperature != null) metricRows.push(`<span class="sensor-metric-value">${sensor.temperature.toFixed(1)}°C</span>`);
             if (sensor.humidity != null) metricRows.push(`<span class="sensor-metric-value">${sensor.humidity.toFixed(0)}%</span>`);
             if (sensor.co2 != null) metricRows.push(`<span class="sensor-metric-value">${Math.round(sensor.co2)} ppm</span>`);
-            if (sensor.pressure != null) metricRows.push(`<span class="sensor-metric-value">${sensor.pressure.toFixed(0)} hPa</span>`);
+            if (sensor.pressure != null) metricRows.push(`<span class="sensor-metric-value">${sensor.pressure.toFixed(2)} hPa</span>`);
             if (sensor.voc != null) metricRows.push(`<span class="sensor-metric-value">VOC ${Math.round(sensor.voc)}</span>`);
             if (sensor.pm25 != null) metricRows.push(`<span class="sensor-metric-value">PM2.5 ${sensor.pm25.toFixed(1)}</span>`);
 
@@ -5755,7 +5755,7 @@ class NewDashboardLayout {
                 </div>
                 ${hasValues ? `<div class="room-card-row">
                     ${room.co2 != null ? `<span class="value co2">${this.metricIcons.co2}${Math.round(room.co2)} ppm</span>` : ''}
-                    ${room.pressure != null ? `<span class="value pressure">${this.metricIcons.pressure}${Math.round(room.pressure)} hPa</span>` : ''}
+                    ${room.pressure != null ? `<span class="value pressure">${this.metricIcons.pressure}${room.pressure.toFixed(2)} hPa</span>` : ''}
                 </div>` : ''}
                 ${(room.pm1 != null || room.pm25 != null || room.pm10 != null) ? `<div class="room-card-row">
                     ${room.pm1 != null ? `<span class="value pm">${this.metricIcons.pm1}${room.pm1.toFixed(1)}</span>` : ''}
@@ -11950,7 +11950,7 @@ class Respiro {
         const decimals = {
             'temperature': 1,
             'humidity': 0,
-            'pressure': 0,
+            'pressure': 2,
             'co2': 0,
             'pm1_0': 1,
             'pm2_5': 1,
@@ -11979,7 +11979,7 @@ class Respiro {
             const lowerType = type.toLowerCase();
             if (lowerType.includes('temperature')) dp = 1;
             else if (lowerType.includes('humidity')) dp = 0;
-            else if (lowerType.includes('pressure')) dp = 0;
+            else if (lowerType.includes('pressure')) dp = 2;
             else if (lowerType.includes('co2')) dp = 0;
             else if (lowerType.includes('pm')) dp = 1;
             else if (lowerType.includes('voc') || lowerType.includes('nox')) dp = 0;
@@ -12331,7 +12331,7 @@ class Respiro {
         }
 
         const formattedValue = typeof value === 'number' ?
-            (type === 'co2' || type === 'voc' || type === 'nox' ? value.toFixed(0) : value.toFixed(1)) :
+            (type === 'co2' || type === 'voc' || type === 'nox' ? value.toFixed(0) : type === 'pressure' ? value.toFixed(2) : value.toFixed(1)) :
             value;
 
         const qualityBadge = this.getQualityBadge(type, value);
