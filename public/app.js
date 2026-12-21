@@ -2276,6 +2276,7 @@ class RoomDetailsSidebar {
                 e.target.classList.add('active');
                 this.currentTimeRange = e.target.dataset.range;
                 this.loadChartData();
+                this.loadBatteries();
             });
         });
 
@@ -2809,6 +2810,7 @@ class RoomDetailsSidebar {
                     </div>
                     <div class="contributing-sensor-metrics">${metricRows.join(' · ') || 'No readings'}</div>
                     ${hwChips.length > 0 ? `<div class="contributing-sensor-hw">${hwChips.join(' ')}</div>` : ''}
+                    <div class="sensor-battery" hidden></div>
                     <div class="contributing-sensor-id">${shortId}</div>
                 </div>
             `;
@@ -2826,6 +2828,63 @@ class RoomDetailsSidebar {
                 </div>
             </div>
         `;
+
+        this.loadBatteries();
+    }
+
+    // Battery level and its trend over the selected range, for sensors that report one
+    async loadBatteries() {
+        const sensors = Object.values(this.currentRoomData?.sensors || {});
+        const slots = document.querySelectorAll('#roomHardwareInfo .sensor-battery');
+        const range = this.currentTimeRange;
+
+        await Promise.all(sensors.map(async (sensor, idx) => {
+            const slot = slots[idx];
+            if (!slot) return;
+            try {
+                const response = await fetch(`/api/history?device_id=${encodeURIComponent(sensor.deviceId)}&reading_type=battery_level&range=${range}`);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const points = (await response.json()).historyData || [];
+                if (range !== this.currentTimeRange) return;  // a newer request owns the slot
+                slot.hidden = points.length === 0;
+                if (points.length > 0) slot.innerHTML = this.batteryHtml(points, range);
+            } catch (error) {
+                console.error('Error loading battery history:', error);
+                slot.hidden = false;
+                slot.textContent = 'Battery history failed to load';
+            }
+        }));
+    }
+
+    batteryHtml(points, range) {
+        const data = points.map(p => ({ t: new Date(p.timestamp || p.bucket).getTime(), v: p.value }));
+        const values = data.map(d => d.v);
+        const low = Math.min(...values);
+        const high = Math.max(...values);
+        const level = Math.round(data[data.length - 1].v);
+
+        // At least 10 points tall, so 1% of noise does not look like a swing
+        const span = Math.max(high - low, 10);
+        const bottom = (low + high) / 2 - span / 2;
+        const end = Date.now();
+        const start = range === 'all' ? data[0].t : end - this.getTimeRangeMs(range);
+        const line = data.map(d =>
+            `${((d.t - start) / (end - start || 1) * 100).toFixed(2)},${(22 - (d.v - bottom) / span * 20).toFixed(2)}`
+        ).join(' ');
+        const colour = level <= 20 ? '#ef4444' : level <= 40 ? '#f59e0b' : '#22c55e';
+        const label = `Battery ${level}%, between ${Math.round(low)}% and ${Math.round(high)}% over ${range}`;
+
+        return `
+            <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
+                <rect x="0.5" y="0.5" width="18" height="11" rx="2" fill="none" stroke="currentColor"/>
+                <rect x="19.5" y="3.5" width="2" height="5" fill="currentColor"/>
+                <rect x="2" y="2" width="${(Math.min(Math.max(level, 0), 100) * 0.15).toFixed(1)}" height="8" fill="${colour}"/>
+            </svg>
+            <span class="sensor-battery-level">${level}%</span>
+            <svg class="sensor-battery-trend" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="${label}">
+                <title>${label}</title>
+                <polyline points="${line}" fill="none" stroke="${colour}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+            </svg>`;
     }
 
     // Helper to escape HTML
