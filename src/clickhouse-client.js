@@ -2,6 +2,14 @@ const { createClient } = require('@clickhouse/client');
 const fs = require('fs');
 const https = require('https');
 
+// History only from the device's current setting: a sensor moved outdoors must not bring its
+// indoor readings along (and the reverse). Outdoor and mixed count as the same setting.
+// Battery readings describe the device, not the air, so they are kept.
+const SAME_SETTING = `(deployment_type = '' OR reading_type IN ('battery_level', 'voltage')
+    OR (deployment_type = 'INDOOR') = (device_id IN (
+        SELECT device_id FROM wesense.device_reported_types
+        GROUP BY device_id HAVING argMaxIfMerge(type_state) = 'INDOOR')))`;
+
 class ClickHouseClient {
     constructor() {
         this.client = null;
@@ -68,7 +76,7 @@ class ClickHouseClient {
      * which keeps all-time queries cheap.
      */
     _buildReadingsWhere(timeRange, deviceIds = null) {
-        const conditions = [];
+        const conditions = [SAME_SETTING];
         const query_params = {};
 
         const interval = this._parseTimeRange(timeRange);
@@ -336,6 +344,7 @@ class ClickHouseClient {
                     WHERE device_id = {deviceId:String}
                       AND reading_type = {readingType:String}
                       ${timeFilter}
+                      AND ${SAME_SETTING}
                     GROUP BY timestamp
                     ORDER BY timestamp ASC
                 `;
@@ -347,6 +356,7 @@ class ClickHouseClient {
                     WHERE device_id = {deviceId:String}
                       AND reading_type = {readingType:String}
                       ${timeFilter}
+                      AND ${SAME_SETTING}
                     ORDER BY timestamp ASC
                 `;
             }
@@ -406,6 +416,7 @@ class ClickHouseClient {
                 WHERE device_id IN {deviceIds:Array(String)}
                   AND reading_type = {readingType:String}
                   ${timeFilter}
+                  AND ${SAME_SETTING}
                 GROUP BY bucket
                 ORDER BY bucket ASC
             `;
@@ -480,6 +491,7 @@ class ClickHouseClient {
                 WHERE device_id IN {deviceIds:Array(String)}
                   AND reading_type = {readingType:String}
                   AND timestamp > now() - INTERVAL 8 DAY
+                  AND ${SAME_SETTING}
             `;
 
             const result = await this.client.query({
@@ -537,6 +549,7 @@ class ClickHouseClient {
                         WHERE device_id IN {deviceIds:Array(String)}
                           AND reading_type = 'temperature'
                           AND timestamp > now() - INTERVAL 14 DAY
+                          AND ${SAME_SETTING}
                         GROUP BY hour_of_day
                         ORDER BY hour_of_day
                     ),
@@ -549,6 +562,7 @@ class ClickHouseClient {
                         WHERE device_id IN {deviceIds:Array(String)}
                           AND reading_type = 'temperature'
                           AND timestamp > now() - INTERVAL 15 MINUTE
+                          AND ${SAME_SETTING}
                     ),
                     -- Recent trend (compare last hour to 3 hours ago)
                     trend AS (
@@ -559,6 +573,7 @@ class ClickHouseClient {
                         WHERE device_id IN {deviceIds:Array(String)}
                           AND reading_type = 'temperature'
                           AND timestamp > now() - INTERVAL 4 HOUR
+                          AND ${SAME_SETTING}
                     )
                 SELECT
                     d.hour_of_day,
@@ -1093,6 +1108,7 @@ class ClickHouseClient {
                         WHERE device_id IN {deviceIds:Array(String)}
                           AND reading_type = {readingType:String}
                           AND timestamp > now() - INTERVAL 7 DAY
+                          AND ${SAME_SETTING}
                     `;
 
                     const result = await this.client.query({
