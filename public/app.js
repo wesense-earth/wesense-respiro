@@ -11245,6 +11245,12 @@ class Respiro {
         }
     }
 
+    escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+
     formatReadingType(type) {
         // Prefer the display name set by the ingester (from the canonical registry)
         // and cached from database queries. Fall back to the raw reading_type
