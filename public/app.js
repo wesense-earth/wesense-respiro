@@ -9956,7 +9956,7 @@ class Respiro {
                 // Add hover tooltip explaining the icon
                 const tooltipContent = `
                     <div style="font-size: 11px; line-height: 1.4;">
-                        <strong>${sensor.deviceId || 'Sensor'}</strong><br>
+                        <strong>${this.escapeHtml(sensor.name || sensor.deviceId || 'Sensor')}</strong><br>
                         <span style="font-size: 10px; opacity: 0.8;">
                             Top Left: Temp | Top Right: Humidity<br>
                             Bottom Left: Pressure | Bottom Right: CO₂
