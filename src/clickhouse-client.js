@@ -2,13 +2,8 @@ const { createClient } = require('@clickhouse/client');
 const fs = require('fs');
 const https = require('https');
 
-// History only from the device's current setting: a sensor moved outdoors must not bring its
-// indoor readings along (and the reverse). Outdoor and mixed count as the same setting.
-// Battery readings describe the device, not the air, so they are kept.
-const SAME_SETTING = `(deployment_type = '' OR reading_type IN ('battery_level', 'voltage')
-    OR (deployment_type = 'INDOOR') = (device_id IN (
-        SELECT device_id FROM wesense.device_reported_types
-        GROUP BY device_id HAVING argMaxIfMerge(type_state) = 'INDOOR')))`;
+const { sameSetting } = require('./deployment-setting');
+const SAME_SETTING = sameSetting();
 
 class ClickHouseClient {
     constructor() {
@@ -848,6 +843,7 @@ class ClickHouseClient {
                 FROM sensor_readings
                 ${whereClause}
                 ${whereClause ? 'AND' : 'WHERE'} reading_type = {readingType:String}
+                    AND ${SAME_SETTING}
                     AND geo_country IS NOT NULL
                     AND geo_country != ''
                     AND geo_subdivision IS NOT NULL

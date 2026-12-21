@@ -4,6 +4,8 @@
  * Per architecture document docs/region-overlay-architecture.md
  */
 
+const { sameSetting } = require('./deployment-setting');
+
 class RegionService {
     constructor(clickHouseClient) {
         this.clickhouse = clickHouseClient;
@@ -121,6 +123,7 @@ class RegionService {
                             max(timestamp) as latest_timestamp
                         FROM wesense.sensor_readings
                         WHERE reading_type = {metric:String}
+                          AND ${sameSetting()}
                           AND timestamp > now() - INTERVAL ${interval}
                           AND latitude BETWEEN {south:Float64} AND {north:Float64}
                           AND longitude BETWEEN {west:Float64} AND {east:Float64}
@@ -164,6 +167,7 @@ class RegionService {
                         SELECT device_id, value, timestamp, latitude, longitude
                         FROM wesense.sensor_readings
                         WHERE reading_type = {metric:String}
+                          AND ${sameSetting()}
                           AND timestamp > now() - INTERVAL ${interval}
                           AND latitude BETWEEN {south:Float64} AND {north:Float64}
                           AND longitude BETWEEN {west:Float64} AND {east:Float64}
@@ -325,6 +329,7 @@ class RegionService {
                         FROM wesense.sensor_readings sr
                         INNER JOIN device_classifications dc ON sr.device_id = dc.device_id
                         WHERE sr.reading_type = {metric:String}
+                          AND ${sameSetting('sr')}
                           AND sr.timestamp > now() - INTERVAL ${interval}
                           AND sr.latitude != 0 AND sr.longitude != 0
                           AND sr.geo_country IS NOT NULL AND sr.geo_country != ''
@@ -392,6 +397,7 @@ class RegionService {
                         FROM wesense.sensor_readings sr
                         INNER JOIN device_classifications dc ON sr.device_id = dc.device_id
                         WHERE sr.reading_type = {metric:String}
+                          AND ${sameSetting('sr')}
                           AND sr.timestamp > now() - INTERVAL ${interval}
                           AND sr.latitude != 0
                           AND sr.longitude != 0
@@ -540,6 +546,7 @@ class RegionService {
                         FROM wesense.sensor_readings sr
                         INNER JOIN device_classifications dc ON sr.device_id = dc.device_id
                         WHERE sr.reading_type = {metric:String}
+                          AND ${sameSetting('sr')}
                           AND sr.timestamp BETWEEN {startTime:String} AND {endTime:String}
                           AND sr.latitude != 0 AND sr.longitude != 0
                           AND sr.geo_country IS NOT NULL AND sr.geo_country != ''
@@ -602,6 +609,7 @@ class RegionService {
                         FROM wesense.sensor_readings sr
                         INNER JOIN device_classifications dc ON sr.device_id = dc.device_id
                         WHERE sr.reading_type = {metric:String}
+                          AND ${sameSetting('sr')}
                           AND sr.timestamp BETWEEN {startTime:String} AND {endTime:String}
                           AND sr.latitude != 0
                           AND sr.longitude != 0
@@ -730,6 +738,7 @@ class RegionService {
                     FROM wesense.sensor_readings sr
                     INNER JOIN device_classifications dc ON sr.device_id = dc.device_id
                     WHERE sr.reading_type = {metric:String}
+                      AND ${sameSetting('sr')}
                       AND sr.timestamp BETWEEN {startTime:String} AND {endTime:String}
                       AND sr.latitude != 0 AND sr.longitude != 0
                     GROUP BY sr.device_id
@@ -1799,6 +1808,7 @@ class RegionService {
                         max(timestamp) as latest_timestamp
                     FROM wesense.sensor_readings
                     WHERE reading_type = {metric:String}
+                      AND ${sameSetting()}
                       AND timestamp > now() - INTERVAL ${interval}
                       AND latitude != 0
                       AND longitude != 0
