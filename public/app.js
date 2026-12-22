@@ -5940,6 +5940,7 @@ class NewDashboardLayout {
             if (area.humidity != null) values.push(`<span class="sensor-value humidity">${this.metricIcons.humidity}${area.humidity.toFixed(1)}%</span>`);
             if (area.co2 != null) values.push(`<span class="sensor-value co2">${this.metricIcons.co2}${Math.round(area.co2)}</span>`);
             if (area.voc != null) values.push(`<span class="sensor-value voc">${this.metricIcons.voc}${Math.round(area.voc)}</span>`);
+            if (area.pressure != null) values.push(`<span class="sensor-value pressure">${this.metricIcons.pressure}${area.pressure.toFixed(2)} hPa</span>`);
 
             // Format last seen time for non-fresh areas
             let lastSeenText = '';
@@ -13472,6 +13473,7 @@ class Respiro {
                         pm10: null,
                         co2: null,
                         voc: null,
+                        pressure: null,
                         boardModel: sensor.board_model || null,
                         sensorModels: {},  // Per-reading-type sensor models
                         lastUpdate: null,      // Most recent FRESH reading timestamp
@@ -13540,6 +13542,12 @@ class Respiro {
                     if (readings.pm10.sensor_model) outdoorSensor.sensorModels.pm10 = readings.pm10.sensor_model;
                     hasFreshReading = true;
                 }
+                if (readings.pressure?.value != null && isReadingFresh(readings.pressure, dataSource)) {
+                    outdoorSensor.pressure = readings.pressure.value;
+                    if (!outdoorSensor.lastUpdate) outdoorSensor.lastUpdate = readings.pressure.timestamp;
+                    if (readings.pressure.sensor_model) outdoorSensor.sensorModels.pressure = readings.pressure.sensor_model;
+                    hasFreshReading = true;
+                }
                 if (hasFreshReading) freshOutdoorCount++;
 
                 // Debug: log stale outdoor sensor details
@@ -13563,6 +13571,7 @@ class Respiro {
                         pm10: null,
                         co2: null,
                         voc: null,
+                        pressure: null,
                         // Individual sensors in this area (keyed by device ID)
                         sensors: {},
                         // Area metadata
@@ -13587,6 +13596,7 @@ class Respiro {
                         pm10: null,
                         co2: null,
                         voc: null,
+                        pressure: null,
                         boardModel: sensor.board_model || null,
                         sensorModels: {},
                         lastUpdate: null,
@@ -13605,6 +13615,7 @@ class Respiro {
                 areaSensor.pm10 = outdoorSensor.pm10;
                 areaSensor.co2 = outdoorSensor.co2;
                 areaSensor.voc = outdoorSensor.voc;
+                areaSensor.pressure = outdoorSensor.pressure;
                 areaSensor.boardModel = outdoorSensor.boardModel;
                 areaSensor.sensorModels = { ...outdoorSensor.sensorModels };
                 areaSensor.lastUpdate = outdoorSensor.lastUpdate;
@@ -14002,6 +14013,7 @@ class Respiro {
             area.pm10 = avgMetric('pm10');
             area.co2 = avgMetric('co2');
             area.voc = avgMetric('voc');
+            area.pressure = avgMetric('pressure');
         });
 
         // NO fallback - only show data from correctly classified sensors
