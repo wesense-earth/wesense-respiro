@@ -745,6 +745,12 @@ app.get('/api/tiles/:z/:x/:y.mvt', async (req, res) => {
 });
 
 // Serve static files with appropriate caching
+// The menu's Flasher link. FLASHER_URL lets a station point it at its own copy.
+app.get('/flasher', (req, res) => {
+    if (!process.env.FLASHER_URL) return res.status(503).send('Set FLASHER_URL to the address of a web flasher.');
+    res.redirect(process.env.FLASHER_URL);
+});
+
 app.use(express.static(path.join(__dirname, '../public'), {
     etag: false,
     setHeaders: (res, filePath) => {
