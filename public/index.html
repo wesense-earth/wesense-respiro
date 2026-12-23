@@ -7914,6 +7914,38 @@
         .sensor-battery { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; }
         .sensor-battery[hidden] { display: none; }
         .sensor-battery-trend { flex: 1; height: 24px; min-width: 0; }
+
+        /* Phones: wrap the header, sun/moon bar and weather panel instead of squeezing them into one row */
+        @media (max-width: 700px) {
+            .main-nav { padding: 0 8px; gap: 4px; }
+            .nav-brand-name { display: none; }
+            .nav-tabs { margin-left: 8px; gap: 4px; }
+            .nav-tab { padding: 6px 10px; }
+            .astronomy-bar { flex-wrap: wrap; justify-content: center; gap: 6px 14px; padding: 8px 12px; }
+            .astronomy-item { white-space: nowrap; }
+            .astronomy-separator { display: none; }
+            .astronomy-item.photo-times { flex-wrap: wrap; justify-content: center; }
+            .weather-hero { flex-wrap: wrap; }
+            .hero-location { flex: 1; border-right: 0; }
+            .hero-datetime { border-left: 0; }
+            .weather-center { order: 1; flex-basis: 100%; }
+            .weather-side-cards { order: 2; flex-basis: 100%; gap: 4px; }
+            #weatherHistoryCards { padding: 0 8px; }
+            #weatherForecastCards { order: 3; padding: 0 8px 8px; }
+            .weather-mini-card { flex: 1 1 0; min-width: 0; padding-left: 4px; padding-right: 4px; }
+            .swarm-prompt-text { white-space: normal; }
+            .dashboard-content { padding: 10px; }
+            .details-sidebar:not(.open) { box-shadow: none; }
+
+            .stats-header, .stats-header-controls { flex-wrap: wrap; gap: 8px; }
+
+            .archive-region-table { display: block; overflow-x: auto; }
+
+            /* Map: filters wrap between the zoom and layer buttons; key and credits take less room */
+            .map-overlay-controls { left: 54px; right: 62px; flex-wrap: wrap; gap: 4px 6px; padding: 6px 8px; }
+            .region-legend { transform: scale(0.6); transform-origin: bottom left; }
+            .leaflet-control-attribution { font-size: 8px; line-height: 1.3; }
+        }
     </style>
 </head>
 <body>
