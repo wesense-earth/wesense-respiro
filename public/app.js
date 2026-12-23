@@ -2798,7 +2798,7 @@ class RoomDetailsSidebar {
             for (const [type, model] of Object.entries(sensorModels)) {
                 if (model) {
                     const label = modelLabels[type] || type;
-                    hwChips.push(`<span class="hw-chip">${label}: ${model}</span>`);
+                    hwChips.push(`<span class="hw-chip">${this.escapeHtml(label)}: ${this.escapeHtml(model)}</span>`);
                 }
             }
 
@@ -2811,7 +2811,7 @@ class RoomDetailsSidebar {
                     <div class="contributing-sensor-metrics">${metricRows.join(' · ') || 'No readings'}</div>
                     ${hwChips.length > 0 ? `<div class="contributing-sensor-hw">${hwChips.join(' ')}</div>` : ''}
                     <div class="sensor-battery" hidden></div>
-                    <div class="contributing-sensor-id">${shortId}</div>
+                    <div class="contributing-sensor-id">${this.escapeHtml(shortId)}</div>
                 </div>
             `;
         }).join('');
@@ -4935,10 +4935,8 @@ class NewDashboardLayout {
 
         // Pressure
         const pressureValueEl = document.getElementById('pressureCardValue');
+        // The figure itself is the last point of the graph, set in updateSparklines
         if (aggregates.pressure?.avg != null) {
-            const newValue = aggregates.pressure.avg.toFixed(2);
-            this.animateValueChange(pressureValueEl, newValue);
-
             // Pressure trend
             const trend = aggregates.pressure.trend || 'Steady';
             document.getElementById('pressureCardSecondary').textContent = trend;
@@ -5192,7 +5190,7 @@ class NewDashboardLayout {
     async refreshCurrentValues() {
         if (this.deviceIds.length === 0) return;
 
-        const metrics = ['temperature', 'humidity', 'pressure'];
+        const metrics = ['temperature', 'humidity'];
         // Use longest threshold for aggregate data (may include Meshtastic sensors)
         const aggregateFreshnessThreshold = FRESHNESS_THRESHOLDS['meshtastic'];
         const now = Date.now();
@@ -5201,10 +5199,8 @@ class NewDashboardLayout {
             // Fetch all metrics in parallel - use 10m range to get recent data
             const results = await Promise.all(
                 metrics.map(async (metric) => {
-                    // Pressure is the same indoors, so it comes from every sensor; the rest are outdoor only
-                    const ids = metric === 'pressure' ? this.deviceIds : this.outdoorDeviceIds;
-                    if (!ids?.length) return { metric, value: null, stale: true };
-                    const url = `/api/history/aggregate?devices=${ids.join(',')}&type=${metric}&range=10m`;
+                    if (!this.outdoorDeviceIds?.length) return { metric, value: null, stale: true };
+                    const url = `/api/history/aggregate?devices=${this.outdoorDeviceIds.join(',')}&type=${metric}&range=10m`;
                     const response = await fetch(url);
                     if (!response.ok) return { metric, value: null, stale: true };
                     const result = await response.json();
@@ -5273,26 +5269,9 @@ class NewDashboardLayout {
                             this.currentAggregates.humidity.avg = value;
                         }
                     }
-                } else if (metric === 'pressure') {
-                    const pressureValueEl = document.getElementById('pressureCardValue');
-                    const secondaryEl = document.getElementById('pressureCardSecondary');
-
-                    if (value === null || stale) {
-                        pressureValueEl.textContent = '--';
-                        secondaryEl.textContent = 'No recent data';
-                        this.updatePressureAmbient(null);
-                    } else {
-                        const newValue = value.toFixed(2);
-                        this.animateValueChange(pressureValueEl, newValue);
-
-                        // Update stored aggregates for sidebar
-                        if (this.currentAggregates) {
-                            this.currentAggregates.pressure = this.currentAggregates.pressure || {};
-                            this.currentAggregates.pressure.avg = value;
-                        }
-                    }
                 }
             }
+            await this.updateSparklines('pressure');
         } catch (error) {
             console.error('Error refreshing current values:', error);
         }
@@ -6289,7 +6268,7 @@ class NewDashboardLayout {
         }
     }
 
-    async updateSparklines() {
+    async updateSparklines(only) {
         if (this.deviceIds.length === 0) return;
 
         // Weather/outdoor metrics use outdoor-only sensors
@@ -6303,7 +6282,7 @@ class NewDashboardLayout {
             { id: 'indoorAqiSparkline', type: 'co2', color: '#3b82f6', yPrefix: null, xPrefix: null, unit: '', decimals: 0 }
         ];
 
-        for (const metric of metrics) {
+        for (const metric of metrics.filter(m => !only || m.type === only)) {
             try {
                 // Use outdoor device IDs for weather metrics, all devices for others
                 const deviceIdsToUse = outdoorMetrics.includes(metric.type)
@@ -6328,6 +6307,12 @@ class NewDashboardLayout {
                     continue;
                 }
                 this.renderSparkline(metric.id, result.data, metric.color, metric);
+                // Printed pressure and graph come from the same series
+                if (metric.type === 'pressure' && this.currentAggregates?.pressure?.avg != null) {
+                    const latest = result.data.at(-1).value;
+                    this.currentAggregates.pressure.avg = latest;   // the details panel prints this
+                    this.animateValueChange(document.getElementById('pressureCardValue'), latest.toFixed(2));
+                }
             } catch (error) {
                 console.error(`Failed to fetch sparkline data for ${metric.type}:`, error);
                 this.clearSparkline(metric.id, metric.yPrefix);
@@ -7910,7 +7895,7 @@ class Respiro {
                                     const displayName = name !== deviceId ? name : shortId;
                                     const hwInfo = `${this.formatBoardModel(dev.board_model)} / ${dev.sensor_model || 'Unknown'}`;
                                     return `<tr>
-                                        <td style="padding: 2px 0; font-size: 12px;" title="${deviceId}">${displayName}<br><span style="color: #999; font-size: 10px;">${hwInfo}</span></td>
+                                        <td style="padding: 2px 0; font-size: 12px;" title="${this.escapeHtml(deviceId)}">${this.escapeHtml(displayName)}<br><span style="color: #999; font-size: 10px;">${this.escapeHtml(hwInfo)}</span></td>
                                         <td style="padding: 2px 0; text-align: right; font-size: 12px; vertical-align: top;">${dev.avg_value.toFixed(1)}${unitParam}</td>
                                     </tr>`;
                                 }).join('');
