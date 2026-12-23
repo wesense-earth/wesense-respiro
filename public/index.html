@@ -29,12 +29,12 @@
         :root {
             /* WeSense Brand — Canopy Green palette */
             --bg-primary: #FAFAF5;
-            --bg-secondary: #E8E4DD;
-            --bg-tertiary: #E8F5EE;
+            --bg-secondary: #E8F5EE; /* Morning Dew: light mode surfaces */
+            --bg-tertiary: #FAFAF5;
             --text-primary: #1A1A18;
             --text-secondary: #3D3D38;
             --text-muted: #8D8478;
-            --border-color: #C7C1B7;
+            --border-color: #B7E4C7; /* Lichen */
             --accent-color: #2D6A4F;
             --accent-color-2: #1B4332;
             /* Base font sizes for better readability */
@@ -7914,6 +7914,19 @@
         .sensor-battery { display: flex; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; }
         .sensor-battery[hidden] { display: none; }
         .sensor-battery-trend { flex: 1; height: 24px; min-width: 0; }
+
+        /* Light mode headings in Deep Forest (brand guide), and a green-tinted weather panel.
+           Several of these are near-white by default, for the dark theme. */
+        body:not(.dark-mode) :is(.metric-card-title, .subblock-title, .trend-card-title, .column-title,
+            .room-card-name, .outdoor-sensor-card .sensor-name, .section-header h3, .stats-header h2) {
+            color: #1B4332;
+        }
+        body:not(.dark-mode) .weather-hero:is([data-temp-zone="cool"], [data-temp-zone="mild"], :not([data-temp-zone])) {
+            background: linear-gradient(135deg, #E8F5EE 0%, #FAFAF5 100%);
+        }
+
+        /* The colour key stays neutral so brand green cannot be read as part of the data scale */
+        body:not(.dark-mode) .region-legend { background: #FAFAF5; }
 
         /* Phones: wrap the header, sun/moon bar and weather panel instead of squeezing them into one row */
         @media (max-width: 700px) {
