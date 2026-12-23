@@ -6516,7 +6516,8 @@ class NewDashboardLayout {
                             unit: 'hour'
                         }
                     },
-                    y: { display: false }
+                    // The axis labels are the data's own minimum and maximum, so the scale is too
+                    y: { display: false, bounds: 'data' }
                 },
                 elements: {
                     line: {
