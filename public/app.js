@@ -3799,8 +3799,8 @@ class NewDashboardLayout {
                 if (metric && detailsSidebar) {
                     // Get current value from the card
                     let currentValue = '--';
-                    // Outdoor metrics (temperature, humidity, pressure, pm2_5) use outdoor-only device IDs
-                    const outdoorMetrics = ['temperature', 'humidity', 'pressure', 'pm2_5'];
+                    // Outdoor metrics (temperature, humidity, pm2_5) use outdoor-only device IDs; pressure is the same indoors
+                    const outdoorMetrics = ['temperature', 'humidity', 'pm2_5'];
                     const deviceIdsToUse = outdoorMetrics.includes(metric) ? this.outdoorDeviceIds : this.deviceIds;
 
                     // Map metric names to aggregate keys (pm2_5 -> pm25, co2 -> co2)
@@ -5190,9 +5190,8 @@ class NewDashboardLayout {
     // Fetch fresh current values directly from history endpoint
     // This ensures the dashboard shows the most recent data, not cached values
     async refreshCurrentValues() {
-        if (!this.outdoorDeviceIds || this.outdoorDeviceIds.length === 0) return;
+        if (this.deviceIds.length === 0) return;
 
-        const deviceList = this.outdoorDeviceIds.join(',');
         const metrics = ['temperature', 'humidity', 'pressure'];
         // Use longest threshold for aggregate data (may include Meshtastic sensors)
         const aggregateFreshnessThreshold = FRESHNESS_THRESHOLDS['meshtastic'];
@@ -5202,7 +5201,10 @@ class NewDashboardLayout {
             // Fetch all metrics in parallel - use 10m range to get recent data
             const results = await Promise.all(
                 metrics.map(async (metric) => {
-                    const url = `/api/history/aggregate?devices=${deviceList}&type=${metric}&range=10m`;
+                    // Pressure is the same indoors, so it comes from every sensor; the rest are outdoor only
+                    const ids = metric === 'pressure' ? this.deviceIds : this.outdoorDeviceIds;
+                    if (!ids?.length) return { metric, value: null, stale: true };
+                    const url = `/api/history/aggregate?devices=${ids.join(',')}&type=${metric}&range=10m`;
                     const response = await fetch(url);
                     if (!response.ok) return { metric, value: null, stale: true };
                     const result = await response.json();
@@ -6291,7 +6293,7 @@ class NewDashboardLayout {
         if (this.deviceIds.length === 0) return;
 
         // Weather/outdoor metrics use outdoor-only sensors
-        const outdoorMetrics = ['temperature', 'humidity', 'pressure', 'pm2_5'];
+        const outdoorMetrics = ['temperature', 'humidity', 'pm2_5'];
 
         const metrics = [
             { id: 'tempCardSparkline', type: 'temperature', color: '#3b82f6', yPrefix: 'temp', xPrefix: 'temp', unit: '°', decimals: 1 },
@@ -12952,7 +12954,7 @@ class Respiro {
         // (preview sparklines always show 24h of data regardless of main time filter)
 
         // Weather/outdoor metrics should only use outdoor sensors
-        const outdoorOnlyMetrics = ['temperature', 'humidity', 'pressure', 'pm2_5'];
+        const outdoorOnlyMetrics = ['temperature', 'humidity', 'pm2_5'];
 
         sparklineConfigs.forEach(config => {
             const canvas = document.getElementById(config.id);
@@ -13086,7 +13088,7 @@ class Respiro {
         });
 
         // Weather/outdoor metrics should only use outdoor sensors
-        const outdoorOnlyMetrics = ['temperature', 'humidity', 'pressure', 'pm2_5'];
+        const outdoorOnlyMetrics = ['temperature', 'humidity', 'pm2_5'];
 
         metrics.forEach(metric => {
             const canvas = document.getElementById(`trendChart${metric.id}`);
