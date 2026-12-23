@@ -400,18 +400,37 @@ class ClickHouseClient {
             // Determine bucket size based on time range
             const bucketSeconds = this._getBucketSize(timeRange);
 
+            // One row per sensor per bucket, so each sensor counts once however often it reports.
+            // Pressure takes the median of those, so one faulty sensor cannot drag the figure.
+            const combine = readingType === 'pressure' ? 'quantileExactInclusive(0.5)(sensor_avg)' : 'sum(sensor_avg * n) / sum(n)';
+            // The last 10 minutes of pressure are their own final point, so the current figure
+            // is the same on every time range.
+            const periodStart = `toStartOfInterval(timestamp, INTERVAL ${bucketSeconds} SECOND)`;
+            const bucket = readingType === 'pressure'
+                ? `if(timestamp > now() - INTERVAL 10 MINUTE, now('UTC'), toDateTime(${periodStart}, 'UTC'))`
+                : periodStart;
             const query = `
                 SELECT
-                    toStartOfInterval(timestamp, INTERVAL ${bucketSeconds} SECOND) as bucket,
-                    avg(value) as avg_value,
-                    min(value) as min_value,
-                    max(value) as max_value,
-                    count() as count
-                FROM sensor_readings
-                WHERE device_id IN {deviceIds:Array(String)}
-                  AND reading_type = {readingType:String}
-                  ${timeFilter}
-                  AND ${SAME_SETTING}
+                    bucket,
+                    ${combine} as avg_value,
+                    min(sensor_min) as min_value,
+                    max(sensor_max) as max_value,
+                    sum(n) as count
+                FROM (
+                    SELECT
+                        ${bucket} as bucket,
+                        device_id,
+                        avg(value) as sensor_avg,
+                        min(value) as sensor_min,
+                        max(value) as sensor_max,
+                        count() as n
+                    FROM sensor_readings
+                    WHERE device_id IN {deviceIds:Array(String)}
+                      AND reading_type = {readingType:String}
+                      ${timeFilter}
+                      AND ${SAME_SETTING}
+                    GROUP BY bucket, device_id
+                )
                 GROUP BY bucket
                 ORDER BY bucket ASC
             `;
