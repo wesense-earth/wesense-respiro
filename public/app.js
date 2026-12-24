@@ -83,6 +83,11 @@ function areaReadings(sensors) {
     return listReadings(sensors).filter(r => !r.style.device);
 }
 
+// Meshtastic reports a level over 100 for a node on external power or charging
+function isMainsLevel(level) {
+    return level > 100;
+}
+
 // Unit as written next to a value on cards and sensor rows
 function readingSuffix(r) {
     return r.style.short ?? (r.unit === '%' ? '%' : ` ${r.unit}`);
@@ -2799,7 +2804,7 @@ class RoomDetailsSidebar {
         this.loadBatteries();
     }
 
-    // Battery level and its trend over the selected range, for sensors that report one
+    // Power source: battery level and its trend over the selected range, or mains
     async loadBatteries() {
         const sensors = this.shownSensors;
         const slots = document.querySelectorAll('#roomHardwareInfo .sensor-battery');
@@ -2813,9 +2818,12 @@ class RoomDetailsSidebar {
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const points = (await response.json()).historyData || [];
                 if (range !== this.currentTimeRange) return;  // a newer request owns the slot
-                slot.hidden = points.length === 0;
-                const live = listReadings([sensor]).find(r => r.type === 'battery_level');
-                if (points.length > 0) slot.innerHTML = this.batteryHtml(points, range, live ? Math.round(live.value) : null);
+                const live = listReadings([sensor]);
+                const battery = live.find(r => r.type === 'battery_level');
+                // A reporting sensor is on mains if it says so, or sends no battery level at all
+                const mains = battery ? isMainsLevel(battery.value) : live.length > 0;
+                slot.hidden = !mains && points.length === 0;
+                if (!slot.hidden) slot.innerHTML = this.batteryHtml(points, range, battery ? Math.round(battery.value) : null, mains);
             } catch (error) {
                 console.error('Error loading battery history:', error);
                 slot.hidden = false;
@@ -2824,8 +2832,25 @@ class RoomDetailsSidebar {
         }));
     }
 
-    batteryHtml(points, range, level) {
-        const data = points.map(p => ({ t: new Date(p.timestamp || p.bucket).getTime(), v: p.value }));
+    batteryHtml(points, range, level, mains) {
+        const colour = level == null ? '#64748b' : level <= 20 ? '#ef4444' : level <= 40 ? '#f59e0b' : '#22c55e';
+        const icon = mains
+            ? `<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true">
+                <path d="M3.5 0v4M8.5 0v4M6 10v4" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M1 4h10v2a5 4.5 0 0 1-10 0z" fill="currentColor"/>
+            </svg>`
+            : `<svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
+                <rect x="0.5" y="0.5" width="18" height="11" rx="2" fill="none" stroke="currentColor"/>
+                <rect x="19.5" y="3.5" width="2" height="5" fill="currentColor"/>
+                <rect x="2" y="2" width="${(Math.min(Math.max(level, 0), 100) * 0.15).toFixed(1)}" height="8" fill="${colour}"/>
+            </svg>`;
+        const text = mains ? 'PWR' : level == null ? '--' : `${level}%`;
+        const title = mains ? ' title="Mains powered"' : '';
+        const html = `${icon}<span class="sensor-battery-level"${title}>${text}</span>`;
+        // A board now on mains may still have battery history in the range
+        if (points.length === 0) return html;
+
+        const data = points.map(p => ({ t: new Date(p.timestamp || p.bucket).getTime(), v: Math.min(p.value, 100) }));
         const values = data.map(d => d.v);
         const low = Math.min(...values);
         const high = Math.max(...values);
@@ -2838,17 +2863,10 @@ class RoomDetailsSidebar {
         const line = data.map(d =>
             `${((d.t - start) / (end - start || 1) * 100).toFixed(2)},${(22 - (d.v - bottom) / span * 20).toFixed(2)}`
         ).join(' ');
-        const colour = level == null ? '#64748b' : level <= 20 ? '#ef4444' : level <= 40 ? '#f59e0b' : '#22c55e';
-        const shown = level == null ? '--' : `${level}%`;
-        const label = `Battery ${level == null ? 'not reporting now' : shown}, between ${Math.round(low)}% and ${Math.round(high)}% over ${range}`;
+        const now = mains ? 'On mains power' : level == null ? 'Battery not reporting now' : `Battery ${text}`;
+        const label = `${now}, battery between ${Math.round(low)}% and ${Math.round(high)}% over ${range}`;
 
-        return `
-            <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
-                <rect x="0.5" y="0.5" width="18" height="11" rx="2" fill="none" stroke="currentColor"/>
-                <rect x="19.5" y="3.5" width="2" height="5" fill="currentColor"/>
-                <rect x="2" y="2" width="${(Math.min(Math.max(level, 0), 100) * 0.15).toFixed(1)}" height="8" fill="${colour}"/>
-            </svg>
-            <span class="sensor-battery-level">${shown}</span>
+        return `${html}
             <svg class="sensor-battery-trend" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="${label}">
                 <title>${label}</title>
                 <polyline points="${line}" fill="none" stroke="${colour}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
@@ -10054,8 +10072,9 @@ class Respiro {
         const readingsHtml = this.sortSensorReadings(displayReadings)
             .map(([type, data]) => {
                 const rawValue = data.value !== undefined ? data.value : data;
-                const value = this.formatValue(rawValue, type);
-                const unit = data.unit || this.getUnitForSensorType(type);
+                const mains = type === 'battery_level' && isMainsLevel(rawValue);
+                const value = mains ? 'PWR' : this.formatValue(rawValue, type);
+                const unit = mains ? '' : data.unit || this.getUnitForSensorType(type);
                 const label = data.type === 'average' ? ` (avg)` : '';
                 const trend = data.trend ? this.getTrendArrow(data.trend) : '';
                 return `
@@ -10107,8 +10126,9 @@ class Respiro {
             html += `<div style="display: grid; gap: 2px; font-size: 12px; margin: 0 0 10px 0; padding: 0; line-height: 1.3;">`;
             this.sortSensorReadings(displayReadings).forEach(([type, data], idx) => {
                 const rawValue = data.value !== undefined ? data.value : data;
-                const value = this.formatValue(rawValue, type);
-                const unit = data.unit || this.getUnitForSensorType(type);
+                const mains = type === 'battery_level' && isMainsLevel(rawValue);
+                const value = mains ? 'PWR' : this.formatValue(rawValue, type);
+                const unit = mains ? '' : data.unit || this.getUnitForSensorType(type);
                 const trend = data.trend ? ` ${this.getTrendArrow(data.trend)}` : '';
                 const chartId = `mini-chart-${sensor.deviceId}-${idx}`;
                 html += `<div style="display: flex; align-items: center; gap: 8px; margin: 0; padding: 2px 0;">
