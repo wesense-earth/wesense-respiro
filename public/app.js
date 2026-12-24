@@ -36,7 +36,9 @@ const READING_STYLES = {
     pm10: { icon: 'pm10', css: 'pm', short: '' },
     voc_index: { icon: 'voc', css: 'voc', decimals: 0 },
     nox_index: { decimals: 0 },
-    voltage: { decimals: 2, label: 'Voltage' },
+    // `device` readings describe one board, so they are never combined across an area
+    voltage: { decimals: 2, label: 'Voltage', device: true },
+    battery_level: { decimals: 0, label: 'Battery', device: true },
 };
 
 // A reading is live while it is younger than its data source's reporting limit
@@ -45,12 +47,12 @@ function isLive(reading, dataSource, now = Date.now()) {
 }
 
 // The one calculation behind area cards and their panel: per reading type, the median across the
-// sensors whose latest reading `counts`. Battery level has its own display under Hardware Info.
+// sensors whose latest reading `counts`.
 function listReadings(sensors, counts = (reading, sensor) => isLive(reading, sensor.data_source)) {
     const byType = new Map();
     for (const sensor of sensors) {
         for (const [type, reading] of Object.entries(sensor.readings || {})) {
-            if (type === 'battery_level' || reading.value == null || !counts(reading, sensor)) continue;
+            if (reading.value == null || !counts(reading, sensor)) continue;
             if (!byType.has(type)) byType.set(type, []);
             byType.get(type).push(reading);
         }
@@ -74,6 +76,11 @@ function listReadings(sensors, counts = (reading, sensor) => isLive(reading, sen
                 unit: readings[0].unit || '',
             };
         });
+}
+
+// What an area as a whole is reading, for its card and panel tiles
+function areaReadings(sensors) {
+    return listReadings(sensors).filter(r => !r.style.device);
 }
 
 // Unit as written next to a value on cards and sensor rows
@@ -2435,7 +2442,7 @@ class RoomDetailsSidebar {
     updateCurrentValues(room) {
         // [moderate above, poor above]
         const limits = { co2: [1000, 1500], pm2_5: [12, 35], voc_index: [200, 300] };
-        const tiles = listReadings(Object.values(room.sensors || {})).map(r => {
+        const tiles = areaReadings(Object.values(room.sensors || {})).map(r => {
             const tile = document.createElement('div');
             tile.className = 'room-metric-card';
             tile.innerHTML = '<div class="metric-label"></div><div class="metric-value"><span></span> <span class="metric-unit"></span></div>';
@@ -2465,7 +2472,9 @@ class RoomDetailsSidebar {
 
     chartReadings(room) {
         const since = Date.now() - this.getTimeRangeMs(this.currentTimeRange);
-        return listReadings(Object.values(room.sensors || {}), reading => Date.parse(reading.timestamp) >= since);
+        // Battery level is graphed beside each sensor instead
+        return listReadings(Object.values(room.sensors || {}), reading => Date.parse(reading.timestamp) >= since)
+            .filter(r => r.type !== 'battery_level');
     }
 
     updateMetricSelector(room) {
@@ -2744,7 +2753,7 @@ class RoomDetailsSidebar {
             const displayName = sensor.name !== sensor.deviceId ? sensor.name : shortId;
 
             const unnamed = ['temperature', 'humidity', 'co2', 'pressure'];
-            const metricRows = listReadings([sensor]).map(r => {
+            const metricRows = listReadings([sensor]).filter(r => r.type !== 'battery_level').map(r => {
                 const name = unnamed.includes(r.type) ? '' : `${r.label} `;
                 return `<span class="sensor-metric-value">${this.escapeHtml(name)}${r.text} ${this.escapeHtml(r.unit)}</span>`;
             });
@@ -2805,7 +2814,8 @@ class RoomDetailsSidebar {
                 const points = (await response.json()).historyData || [];
                 if (range !== this.currentTimeRange) return;  // a newer request owns the slot
                 slot.hidden = points.length === 0;
-                if (points.length > 0) slot.innerHTML = this.batteryHtml(points, range);
+                const live = listReadings([sensor]).find(r => r.type === 'battery_level');
+                if (points.length > 0) slot.innerHTML = this.batteryHtml(points, range, live ? Math.round(live.value) : null);
             } catch (error) {
                 console.error('Error loading battery history:', error);
                 slot.hidden = false;
@@ -2814,12 +2824,11 @@ class RoomDetailsSidebar {
         }));
     }
 
-    batteryHtml(points, range) {
+    batteryHtml(points, range, level) {
         const data = points.map(p => ({ t: new Date(p.timestamp || p.bucket).getTime(), v: p.value }));
         const values = data.map(d => d.v);
         const low = Math.min(...values);
         const high = Math.max(...values);
-        const level = Math.round(data[data.length - 1].v);
 
         // At least 10 points tall, so 1% of noise does not look like a swing
         const span = Math.max(high - low, 10);
@@ -2829,8 +2838,9 @@ class RoomDetailsSidebar {
         const line = data.map(d =>
             `${((d.t - start) / (end - start || 1) * 100).toFixed(2)},${(22 - (d.v - bottom) / span * 20).toFixed(2)}`
         ).join(' ');
-        const colour = level <= 20 ? '#ef4444' : level <= 40 ? '#f59e0b' : '#22c55e';
-        const label = `Battery ${level}%, between ${Math.round(low)}% and ${Math.round(high)}% over ${range}`;
+        const colour = level == null ? '#64748b' : level <= 20 ? '#ef4444' : level <= 40 ? '#f59e0b' : '#22c55e';
+        const shown = level == null ? '--' : `${level}%`;
+        const label = `Battery ${level == null ? 'not reporting now' : shown}, between ${Math.round(low)}% and ${Math.round(high)}% over ${range}`;
 
         return `
             <svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
@@ -2838,7 +2848,7 @@ class RoomDetailsSidebar {
                 <rect x="19.5" y="3.5" width="2" height="5" fill="currentColor"/>
                 <rect x="2" y="2" width="${(Math.min(Math.max(level, 0), 100) * 0.15).toFixed(1)}" height="8" fill="${colour}"/>
             </svg>
-            <span class="sensor-battery-level">${level}%</span>
+            <span class="sensor-battery-level">${shown}</span>
             <svg class="sensor-battery-trend" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="${label}">
                 <title>${label}</title>
                 <polyline points="${line}" fill="none" stroke="${colour}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
@@ -5629,7 +5639,7 @@ class NewDashboardLayout {
 
     // The value row shared by every area card, indoor and outdoor
     readingValuesHtml(sensors) {
-        const values = listReadings(Object.values(sensors)).map(r => {
+        const values = areaReadings(Object.values(sensors)).map(r => {
             const icon = this.metricIcons[r.style.icon] ?? `${this.escapeHtml(r.label)} `;
             return `<span class="value sensor-value ${r.style.css || ''}">${icon}${r.text}${this.escapeHtml(readingSuffix(r))}</span>`;
         });
