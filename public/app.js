@@ -20,6 +20,9 @@ function getFreshnessThreshold(dataSource) {
     return FRESHNESS_THRESHOLDS[dataSource] || FRESHNESS_THRESHOLDS.default;
 }
 
+// One colour per contributing sensor, shared by the area panel's graph and sensor list
+const PANEL_SENSOR_COLORS = ['#3b82f6', '#22c55e', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4'];
+
 // Extract a clean display name from a sensor/room name
 // Removes common prefixes and cleans up formatting
 // Display rules per reading type, in card order. A type missing here is still listed, after these.
@@ -2334,7 +2337,6 @@ class RoomDetailsSidebar {
                 this.updateCurrentValues(this.currentRoomData);
                 this.updateMetricSelector(this.currentRoomData);
                 this.loadChartData();
-                this.loadBatteries();
             });
         });
 
@@ -2377,11 +2379,10 @@ class RoomDetailsSidebar {
         this.overlay.classList.add('visible');
         this.isOpen = true;
 
-        // Load chart data
+        // Loads the graph, then lists the sensors that are on it
+        document.getElementById('roomHardwareInfo').replaceChildren();
         this.loadChartData();
 
-        // Show contributing sensors
-        this.showDeviceInfo(roomData);
     }
 
     close() {
@@ -2478,28 +2479,28 @@ class RoomDetailsSidebar {
     }
 
     async loadChartData() {
+        const request = this.chartRequest = (this.chartRequest || 0) + 1;
         const sensors = Object.values(this.currentRoomData?.sensors || {});
-        if (!this.currentMetric) {
-            this.renderChart([]);
-            return;
-        }
+        const metric = this.currentMetric;
 
         try {
             // Fetch history for all sensors in parallel
-            const sensorDataPromises = sensors.map(async (sensor) => {
-                const response = await fetch(`/api/history?device_id=${encodeURIComponent(sensor.deviceId)}&reading_type=${encodeURIComponent(this.currentMetric)}&range=${this.currentTimeRange}`);
-                const data = response.ok ? await response.json() : { historyData: [] };
-                return {
-                    sensor,
-                    historyData: data.historyData || []
-                };
-            });
+            const history = await Promise.all((metric ? sensors : []).map(async (sensor) => {
+                const response = await fetch(`/api/history?device_id=${encodeURIComponent(sensor.deviceId)}&reading_type=${encodeURIComponent(metric)}&range=${this.currentTimeRange}`);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                return { sensor, historyData: (await response.json()).historyData || [] };
+            }));
+            if (request !== this.chartRequest) return;  // a newer selection owns the panel
 
-            const allSensorData = await Promise.all(sensorDataPromises);
-            this.renderChart(allSensorData);
+            // A sensor contributes if it has this reading type within the selected timeframe
+            const contributing = history.filter(entry => entry.historyData.length > 0);
+            this.renderChart(contributing);
+            this.showDeviceInfo(contributing.map(entry => entry.sensor));
         } catch (error) {
             console.error('Error loading room chart data:', error);
+            if (request !== this.chartRequest) return;
             this.renderChart([]);
+            document.getElementById('roomHardwareInfo').textContent = 'History failed to load. Choose a timeframe to try again.';
         }
     }
 
@@ -2519,7 +2520,7 @@ class RoomDetailsSidebar {
         }
 
         // Color palette for multi-sensor display
-        const sensorColors = ['#3b82f6', '#22c55e', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4'];
+        const sensorColors = PANEL_SENSOR_COLORS;
 
         // Calculate time range bounds
         const now = Date.now();
@@ -2712,19 +2713,18 @@ class RoomDetailsSidebar {
         return thresholds[range] || 30;
     }
 
-    showDeviceInfo(room) {
+    showDeviceInfo(sensors) {
         const container = document.getElementById('roomHardwareInfo');
         if (!container) return;
 
-        const sensors = room.sensors ? Object.values(room.sensors) : [];
-
-        if (sensors.length === 0 && !room.sensorId) {
-            container.innerHTML = '<div class="device-info-item">No sensor data</div>';
+        this.shownSensors = sensors;
+        if (sensors.length === 0) {
+            container.innerHTML = '<div class="device-info-item">No sensors have this reading in the selected timeframe</div>';
             return;
         }
 
         // Color palette for sensor display
-        const sensorColors = ['#3b82f6', '#22c55e', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4'];
+        const sensorColors = PANEL_SENSOR_COLORS;
 
         // Model labels for hardware info
         const modelLabels = {
@@ -2766,7 +2766,7 @@ class RoomDetailsSidebar {
                         <span class="contributing-sensor-name">${this.escapeHtml(displayName)}</span>
                         <span class="contributing-sensor-color" style="background: ${color};"></span>
                     </div>
-                    <div class="contributing-sensor-metrics">${metricRows.join(' · ') || 'No readings'}</div>
+                    <div class="contributing-sensor-metrics">${metricRows.join(' · ') || 'No live readings'}</div>
                     ${hwChips.length > 0 ? `<div class="contributing-sensor-hw">${hwChips.join(' ')}</div>` : ''}
                     <div class="sensor-battery" hidden></div>
                     <div class="contributing-sensor-id">${this.escapeHtml(shortId)}</div>
@@ -2792,7 +2792,7 @@ class RoomDetailsSidebar {
 
     // Battery level and its trend over the selected range, for sensors that report one
     async loadBatteries() {
-        const sensors = Object.values(this.currentRoomData?.sensors || {});
+        const sensors = this.shownSensors;
         const slots = document.querySelectorAll('#roomHardwareInfo .sensor-battery');
         const range = this.currentTimeRange;
 

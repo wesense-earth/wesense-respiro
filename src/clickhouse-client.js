@@ -339,7 +339,8 @@ class ClickHouseClient {
                     WHERE device_id = {deviceId:String}
                       AND reading_type = {readingType:String}
                       ${timeFilter}
-                      AND ${SAME_SETTING}
+                      -- named table: a bare value here would mean the average above
+                      AND ${sameSetting('sensor_readings')}
                     GROUP BY timestamp
                     ORDER BY timestamp ASC
                 `;
@@ -372,7 +373,7 @@ class ClickHouseClient {
 
         } catch (error) {
             console.error(`Failed to query history for ${deviceId}/${readingType}:`, error.message);
-            return [];
+            throw error;
         }
     }
 
