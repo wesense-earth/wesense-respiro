@@ -401,12 +401,13 @@ class ClickHouseClient {
             const bucketSeconds = this._getBucketSize(timeRange);
 
             // One row per sensor per bucket, so each sensor counts once however often it reports.
-            // Pressure takes the median of those, so one faulty sensor cannot drag the figure.
-            const combine = readingType === 'pressure' ? 'quantileExactInclusive(0.5)(sensor_avg)' : 'sum(sensor_avg * n) / sum(n)';
-            // The last 10 minutes of pressure are their own final point, so the current figure
+            // Pressure and air quality take the median of those, so one faulty sensor cannot drag the figure.
+            const useMedian = ['pressure', 'co2', 'pm1_0', 'pm2_5', 'pm10', 'voc_index', 'nox_index'].includes(readingType);
+            const combine = useMedian ? 'quantileExactInclusive(0.5)(sensor_avg)' : 'sum(sensor_avg * n) / sum(n)';
+            // The last 10 minutes of these are their own final point, so the current figure
             // is the same on every time range.
             const periodStart = `toStartOfInterval(timestamp, INTERVAL ${bucketSeconds} SECOND)`;
-            const bucket = readingType === 'pressure'
+            const bucket = useMedian
                 ? `if(timestamp > now() - INTERVAL 10 MINUTE, now('UTC'), toDateTime(${periodStart}, 'UTC'))`
                 : periodStart;
             const query = `
