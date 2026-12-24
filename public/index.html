@@ -4953,9 +4953,7 @@
         .outdoor-sensor-card.stale .sensor-value {
             color: #64748b;
         }
-        .outdoor-sensor-card.stale .sensor-value.pm25,
-        .outdoor-sensor-card.stale .sensor-value.temp,
-        .outdoor-sensor-card.stale .sensor-value.humidity {
+        .outdoor-sensor-card.stale .sensor-value.sensor-value {
             color: #64748b;
         }
 
@@ -5265,6 +5263,7 @@
 
         .room-card-row {
             display: flex;
+            flex-wrap: wrap;
             align-items: center;
             gap: 8px;
             font-size: 11px;
@@ -5272,7 +5271,7 @@
         }
 
         .room-card-row .value {
-            color: #e2e8f0;
+            color: var(--text-secondary);
             font-weight: 500;
         }
 
@@ -9558,64 +9557,13 @@
             </div>
 
             <!-- Current Values Grid -->
-            <div class="room-current-grid">
-                <div class="room-metric-card" id="roomTempCard">
-                    <div class="metric-label">Temperature</div>
-                    <div class="metric-value">
-                        <span id="roomTempValue">--</span>
-                        <span class="metric-unit">°C</span>
-                    </div>
-                </div>
-                <div class="room-metric-card" id="roomHumidityCard">
-                    <div class="metric-label">Humidity</div>
-                    <div class="metric-value">
-                        <span id="roomHumidityValue">--</span>
-                        <span class="metric-unit">%</span>
-                    </div>
-                </div>
-                <div class="room-metric-card" id="roomCO2Card" style="display: none;">
-                    <div class="metric-label">CO₂</div>
-                    <div class="metric-value">
-                        <span id="roomCO2Value">--</span>
-                        <span class="metric-unit">ppm</span>
-                    </div>
-                    <div class="metric-status" id="roomCO2Status"></div>
-                </div>
-                <div class="room-metric-card" id="roomPM25Card" style="display: none;">
-                    <div class="metric-label">PM2.5</div>
-                    <div class="metric-value">
-                        <span id="roomPM25Value">--</span>
-                        <span class="metric-unit">µg/m³</span>
-                    </div>
-                    <div class="metric-status" id="roomPM25Status"></div>
-                </div>
-                <div class="room-metric-card" id="roomVOCCard" style="display: none;">
-                    <div class="metric-label">VOC Index</div>
-                    <div class="metric-value">
-                        <span id="roomVOCValue">--</span>
-                    </div>
-                    <div class="metric-status" id="roomVOCStatus"></div>
-                </div>
-                <div class="room-metric-card" id="roomPressureCard" style="display: none;">
-                    <div class="metric-label">Pressure</div>
-                    <div class="metric-value">
-                        <span id="roomPressureValue">--</span>
-                        <span class="metric-unit">hPa</span>
-                    </div>
-                </div>
-            </div>
+            <div class="room-current-grid" id="roomCurrentGrid"></div>
 
             <!-- Chart Section -->
             <div class="details-chart-section">
                 <div class="chart-header">
                     <span class="chart-title">History</span>
-                    <select class="room-metric-select" id="roomMetricSelect">
-                        <option value="temperature">Temperature</option>
-                        <option value="humidity">Humidity</option>
-                        <option value="co2">CO₂</option>
-                        <option value="pm2_5">PM2.5</option>
-                        <option value="voc_index">VOC</option>
-                    </select>
+                    <select class="room-metric-select" id="roomMetricSelect"></select>
                 </div>
                 <!-- Time Pills -->
                 <div class="details-time-pills" id="roomTimePills">

@@ -22,6 +22,62 @@ function getFreshnessThreshold(dataSource) {
 
 // Extract a clean display name from a sensor/room name
 // Removes common prefixes and cleans up formatting
+// Display rules per reading type, in card order. A type missing here is still listed, after these.
+const READING_STYLES = {
+    temperature: { icon: 'temperature', css: 'temp', short: '°' },
+    humidity: { icon: 'humidity', css: 'humidity' },
+    pressure: { icon: 'pressure', css: 'pressure', decimals: 2 },
+    co2: { icon: 'co2', css: 'co2', decimals: 0 },
+    pm1_0: { icon: 'pm1', css: 'pm', short: '' },
+    pm2_5: { icon: 'pm25', css: 'pm', short: '' },
+    pm10: { icon: 'pm10', css: 'pm', short: '' },
+    voc_index: { icon: 'voc', css: 'voc', decimals: 0 },
+    nox_index: { decimals: 0 },
+    voltage: { decimals: 2, label: 'Voltage' },
+};
+
+// A reading is live while it is younger than its data source's reporting limit
+function isLive(reading, dataSource, now = Date.now()) {
+    return now - Date.parse(reading?.timestamp) < getFreshnessThreshold(dataSource);
+}
+
+// The one calculation behind area cards and their panel: per reading type, the median across the
+// sensors whose latest reading `counts`. Battery level has its own display under Hardware Info.
+function listReadings(sensors, counts = (reading, sensor) => isLive(reading, sensor.data_source)) {
+    const byType = new Map();
+    for (const sensor of sensors) {
+        for (const [type, reading] of Object.entries(sensor.readings || {})) {
+            if (type === 'battery_level' || reading.value == null || !counts(reading, sensor)) continue;
+            if (!byType.has(type)) byType.set(type, []);
+            byType.get(type).push(reading);
+        }
+    }
+    const order = Object.keys(READING_STYLES);
+    const rank = type => order.includes(type) ? order.indexOf(type) : order.length;
+    return [...byType.keys()]
+        .sort((a, b) => rank(a) - rank(b) || a.localeCompare(b))
+        .map(type => {
+            const readings = byType.get(type);
+            const style = READING_STYLES[type] || {};
+            const values = readings.map(r => r.value).sort((a, b) => a - b);
+            const mid = values.length >> 1;
+            const median = values.length % 2 ? values[mid] : (values[mid - 1] + values[mid]) / 2;
+            return {
+                type,
+                style,
+                value: median,
+                text: median.toFixed(style.decimals ?? 1),
+                label: readings[0].reading_type_name || style.label || type,
+                unit: readings[0].unit || '',
+            };
+        });
+}
+
+// Unit as written next to a value on cards and sensor rows
+function readingSuffix(r) {
+    return r.style.short ?? (r.unit === '%' ? '%' : ` ${r.unit}`);
+}
+
 function extractRoomDisplayName(name) {
     if (!name) return 'Unknown Room';
 
@@ -2275,6 +2331,8 @@ class RoomDetailsSidebar {
                 document.querySelectorAll('#roomTimePills .time-pill').forEach(p => p.classList.remove('active'));
                 e.target.classList.add('active');
                 this.currentTimeRange = e.target.dataset.range;
+                this.updateCurrentValues(this.currentRoomData);
+                this.updateMetricSelector(this.currentRoomData);
                 this.loadChartData();
                 this.loadBatteries();
             });
@@ -2374,154 +2432,63 @@ class RoomDetailsSidebar {
     }
 
     updateCurrentValues(room) {
-        // Temperature
-        if (room.temperature != null) {
-            document.getElementById('roomTempValue').textContent = room.temperature.toFixed(1);
-            document.getElementById('roomTempCard').style.display = 'block';
-        } else {
-            document.getElementById('roomTempCard').style.display = 'none';
-        }
-
-        // Humidity
-        if (room.humidity != null) {
-            document.getElementById('roomHumidityValue').textContent = room.humidity.toFixed(1);
-            document.getElementById('roomHumidityCard').style.display = 'block';
-        } else {
-            document.getElementById('roomHumidityCard').style.display = 'none';
-        }
-
-        // CO2
-        if (room.co2 != null) {
-            document.getElementById('roomCO2Value').textContent = Math.round(room.co2);
-            document.getElementById('roomCO2Card').style.display = 'block';
-            const status = document.getElementById('roomCO2Status');
-            if (room.co2 > 1500) {
-                status.textContent = 'Poor';
-                status.className = 'metric-status poor';
-            } else if (room.co2 > 1000) {
-                status.textContent = 'Moderate';
-                status.className = 'metric-status moderate';
-            } else {
-                status.textContent = 'Good';
-                status.className = 'metric-status good';
+        // [moderate above, poor above]
+        const limits = { co2: [1000, 1500], pm2_5: [12, 35], voc_index: [200, 300] };
+        const tiles = listReadings(Object.values(room.sensors || {})).map(r => {
+            const tile = document.createElement('div');
+            tile.className = 'room-metric-card';
+            tile.innerHTML = '<div class="metric-label"></div><div class="metric-value"><span></span> <span class="metric-unit"></span></div>';
+            tile.querySelector('.metric-label').textContent = `${r.label} `;
+            const info = document.createElement('span');
+            info.className = 'icon-tooltip';
+            info.textContent = 'ⓘ';
+            info.tabIndex = 0;
+            const explanation = "Median of the live readings from this area's sensors";
+            info.dataset.tooltip = explanation;
+            info.setAttribute('aria-label', explanation);
+            tile.querySelector('.metric-label').appendChild(info);
+            tile.querySelector('.metric-value span').textContent = r.text;
+            tile.querySelector('.metric-unit').textContent = r.unit;
+            if (limits[r.type]) {
+                const [moderate, poor] = limits[r.type];
+                const level = r.value > poor ? 'Poor' : r.value > moderate ? 'Moderate' : 'Good';
+                const status = document.createElement('div');
+                status.className = `metric-status ${level.toLowerCase()}`;
+                status.textContent = level;
+                tile.appendChild(status);
             }
-        } else {
-            document.getElementById('roomCO2Card').style.display = 'none';
-        }
+            return tile;
+        });
+        document.getElementById('roomCurrentGrid').replaceChildren(...tiles);
+    }
 
-        // PM2.5
-        if (room.pm25 != null) {
-            document.getElementById('roomPM25Value').textContent = room.pm25.toFixed(1);
-            document.getElementById('roomPM25Card').style.display = 'block';
-            const status = document.getElementById('roomPM25Status');
-            if (room.pm25 > 35) {
-                status.textContent = 'Poor';
-                status.className = 'metric-status poor';
-            } else if (room.pm25 > 12) {
-                status.textContent = 'Moderate';
-                status.className = 'metric-status moderate';
-            } else {
-                status.textContent = 'Good';
-                status.className = 'metric-status good';
-            }
-        } else {
-            document.getElementById('roomPM25Card').style.display = 'none';
-        }
-
-        // VOC
-        if (room.voc != null) {
-            document.getElementById('roomVOCValue').textContent = Math.round(room.voc);
-            document.getElementById('roomVOCCard').style.display = 'block';
-            const status = document.getElementById('roomVOCStatus');
-            if (room.voc > 300) {
-                status.textContent = 'Poor';
-                status.className = 'metric-status poor';
-            } else if (room.voc > 200) {
-                status.textContent = 'Moderate';
-                status.className = 'metric-status moderate';
-            } else {
-                status.textContent = 'Good';
-                status.className = 'metric-status good';
-            }
-        } else {
-            document.getElementById('roomVOCCard').style.display = 'none';
-        }
-
-        // Pressure
-        if (room.pressure != null) {
-            document.getElementById('roomPressureValue').textContent = room.pressure.toFixed(2);
-            document.getElementById('roomPressureCard').style.display = 'block';
-        } else {
-            document.getElementById('roomPressureCard').style.display = 'none';
-        }
+    chartReadings(room) {
+        const since = Date.now() - this.getTimeRangeMs(this.currentTimeRange);
+        return listReadings(Object.values(room.sensors || {}), reading => Date.parse(reading.timestamp) >= since);
     }
 
     updateMetricSelector(room) {
         const select = document.getElementById('roomMetricSelect');
-        if (!select) return;
-
-        // Enable/disable options based on available data
-        const options = select.querySelectorAll('option');
-        let firstAvailable = null;
-
-        options.forEach(opt => {
-            const metric = opt.value;
-            let hasData = false;
-
-            if (metric === 'temperature') hasData = room.temperature != null;
-            else if (metric === 'humidity') hasData = room.humidity != null;
-            else if (metric === 'co2') hasData = room.co2 != null;
-            else if (metric === 'pm2_5') hasData = room.pm25 != null;
-            else if (metric === 'voc_index') hasData = room.voc != null;
-
-            opt.disabled = !hasData;
-            if (hasData && !firstAvailable) firstAvailable = metric;
-        });
-
-        // Set to first available metric if current is not available
-        const currentOption = select.querySelector(`option[value="${this.currentMetric}"]`);
-        if (currentOption?.disabled && firstAvailable) {
-            this.currentMetric = firstAvailable;
-            select.value = firstAvailable;
+        const readings = this.chartReadings(room);
+        select.replaceChildren(...readings.map(r => new Option(r.label, r.type)));
+        if (!readings.some(r => r.type === this.currentMetric)) {
+            this.currentMetric = readings[0]?.type ?? null;
         }
+        select.value = this.currentMetric;
     }
 
     async loadChartData() {
-        const sensors = this.currentRoomData?.sensors ? Object.values(this.currentRoomData.sensors) : [];
-
-        // Fallback to single sensor mode if no sensors array
-        if (sensors.length === 0 && this.currentRoomData?.sensorId) {
-            sensors.push({ deviceId: this.currentRoomData.sensorId, name: 'Sensor' });
+        const sensors = Object.values(this.currentRoomData?.sensors || {});
+        if (!this.currentMetric) {
+            this.renderChart([]);
+            return;
         }
-
-        if (sensors.length === 0) return;
-
-        // Some reading types have alternate names in the database
-        const alternateTypes = {
-            'voc_index': 'voc',
-            'voc': 'voc_index',
-            'pm1': 'pm1_0',
-            'pm1_0': 'pm1',
-            'nox_index': 'nox',
-            'nox': 'nox_index'
-        };
 
         try {
             // Fetch history for all sensors in parallel
             const sensorDataPromises = sensors.map(async (sensor) => {
-                const deviceId = sensor.deviceId;
-                let response = await fetch(`/api/history?device_id=${encodeURIComponent(deviceId)}&reading_type=${this.currentMetric}&range=${this.currentTimeRange}`);
-                let data = response.ok ? await response.json() : { historyData: [] };
-
-                // If no data and there's an alternate type, try that
-                if ((!data.historyData || data.historyData.length === 0) && alternateTypes[this.currentMetric]) {
-                    const altType = alternateTypes[this.currentMetric];
-                    response = await fetch(`/api/history?device_id=${encodeURIComponent(deviceId)}&reading_type=${altType}&range=${this.currentTimeRange}`);
-                    if (response.ok) {
-                        data = await response.json();
-                    }
-                }
-
+                const response = await fetch(`/api/history?device_id=${encodeURIComponent(sensor.deviceId)}&reading_type=${encodeURIComponent(this.currentMetric)}&range=${this.currentTimeRange}`);
+                const data = response.ok ? await response.json() : { historyData: [] };
                 return {
                     sensor,
                     historyData: data.historyData || []
@@ -2632,15 +2599,9 @@ class RoomDetailsSidebar {
                         callbacks: {
                             label: (ctx) => {
                                 if (ctx.parsed.y === null) return '';
-                                const units = {
-                                    temperature: '°C',
-                                    humidity: '%',
-                                    co2: ' ppm',
-                                    pm2_5: ' µg/m³',
-                                    voc_index: ''
-                                };
+                                const reading = this.chartReadings(this.currentRoomData).find(r => r.type === this.currentMetric);
                                 const label = ctx.dataset.label || '';
-                                return `${label}: ${ctx.parsed.y.toFixed(1)}${units[this.currentMetric] || ''}`;
+                                return `${label}: ${ctx.parsed.y.toFixed(reading?.style.decimals ?? 1)} ${reading?.unit || ''}`;
                             }
                         }
                     }
@@ -2782,14 +2743,11 @@ class RoomDetailsSidebar {
             // Show original sensor name (not cleaned) so user can identify which physical sensor
             const displayName = sensor.name !== sensor.deviceId ? sensor.name : shortId;
 
-            // Build metric rows with all available metrics
-            const metricRows = [];
-            if (sensor.temperature != null) metricRows.push(`<span class="sensor-metric-value">${sensor.temperature.toFixed(1)}°C</span>`);
-            if (sensor.humidity != null) metricRows.push(`<span class="sensor-metric-value">${sensor.humidity.toFixed(0)}%</span>`);
-            if (sensor.co2 != null) metricRows.push(`<span class="sensor-metric-value">${Math.round(sensor.co2)} ppm</span>`);
-            if (sensor.pressure != null) metricRows.push(`<span class="sensor-metric-value">${sensor.pressure.toFixed(2)} hPa</span>`);
-            if (sensor.voc != null) metricRows.push(`<span class="sensor-metric-value">VOC ${Math.round(sensor.voc)}</span>`);
-            if (sensor.pm25 != null) metricRows.push(`<span class="sensor-metric-value">PM2.5 ${sensor.pm25.toFixed(1)}</span>`);
+            const unnamed = ['temperature', 'humidity', 'co2', 'pressure'];
+            const metricRows = listReadings([sensor]).map(r => {
+                const name = unnamed.includes(r.type) ? '' : `${r.label} `;
+                return `<span class="sensor-metric-value">${this.escapeHtml(name)}${r.text} ${this.escapeHtml(r.unit)}</span>`;
+            });
 
             // Build hardware info chips
             const hwChips = [];
@@ -3890,7 +3848,7 @@ class NewDashboardLayout {
         });
 
         // Time navigation buttons
-        document.querySelectorAll('.time-nav-btn').forEach(btn => {
+        document.querySelectorAll('.time-nav-btn[data-range]').forEach(btn => {
             btn.addEventListener('click', (e) => {
                 const range = e.target.dataset.range;
                 if (range === 'more') {
@@ -5669,6 +5627,15 @@ class NewDashboardLayout {
         }
     }
 
+    // The value row shared by every area card, indoor and outdoor
+    readingValuesHtml(sensors) {
+        const values = listReadings(Object.values(sensors)).map(r => {
+            const icon = this.metricIcons[r.style.icon] ?? `${this.escapeHtml(r.label)} `;
+            return `<span class="value sensor-value ${r.style.css || ''}">${icon}${r.text}${this.escapeHtml(readingSuffix(r))}</span>`;
+        });
+        return values.join('') || '<span class="value">No readings</span>';
+    }
+
     renderRoomCards(rooms) {
         const container = document.getElementById('indoorRoomsContainer');
         if (!container) return;
@@ -5749,10 +5716,6 @@ class NewDashboardLayout {
                 card.classList.add('stale');
             }
 
-            // Build values row, showing "No readings" if all values are null
-            const hasValues = room.temperature != null || room.humidity != null ||
-                              room.co2 != null || room.pressure != null;
-
             // Get room type icon
             const roomType = room.roomType || 'unknown';
             const roomTypeIcon = this.roomTypeIcons[roomType] || this.roomTypeIcons['unknown'];
@@ -5788,20 +5751,7 @@ class NewDashboardLayout {
                     ${sensorBadge}
                     <span class="room-card-status ${insight.class}"></span>
                 </div>
-                <div class="room-card-row">
-                    ${hasValues ? '' : '<span class="value">No readings</span>'}
-                    ${room.temperature != null ? `<span class="value temp">${this.metricIcons.temperature}${room.temperature.toFixed(1)}°</span>` : ''}
-                    ${room.humidity != null ? `<span class="value humidity">${this.metricIcons.humidity}${room.humidity.toFixed(1)}%</span>` : ''}
-                </div>
-                ${hasValues ? `<div class="room-card-row">
-                    ${room.co2 != null ? `<span class="value co2">${this.metricIcons.co2}${Math.round(room.co2)} ppm</span>` : ''}
-                    ${room.pressure != null ? `<span class="value pressure">${this.metricIcons.pressure}${room.pressure.toFixed(2)} hPa</span>` : ''}
-                </div>` : ''}
-                ${(room.pm1 != null || room.pm25 != null || room.pm10 != null) ? `<div class="room-card-row">
-                    ${room.pm1 != null ? `<span class="value pm">${this.metricIcons.pm1}${room.pm1.toFixed(1)}</span>` : ''}
-                    ${room.pm25 != null ? `<span class="value pm">${this.metricIcons.pm25}${room.pm25.toFixed(1)}</span>` : ''}
-                    ${room.pm10 != null ? `<span class="value pm">${this.metricIcons.pm10}${room.pm10.toFixed(1)}</span>` : ''}
-                </div>` : ''}
+                <div class="room-card-row">${this.readingValuesHtml(room.sensors)}</div>
                 <div class="room-card-insight ${insight.class}">
                     <span class="insight-icon">${insight.icon}</span>
                     <span class="insight-text">${insight.text}</span>
@@ -5912,17 +5862,6 @@ class NewDashboardLayout {
                 card.classList.add('stale');
             }
 
-            // Build values display
-            let values = [];
-            if (area.pm1 != null) values.push(`<span class="sensor-value pm">${this.metricIcons.pm1}${area.pm1.toFixed(1)}</span>`);
-            if (area.pm25 != null) values.push(`<span class="sensor-value pm">${this.metricIcons.pm25}${area.pm25.toFixed(1)}</span>`);
-            if (area.pm10 != null) values.push(`<span class="sensor-value pm">${this.metricIcons.pm10}${area.pm10.toFixed(1)}</span>`);
-            if (area.temperature != null) values.push(`<span class="sensor-value temp">${this.metricIcons.temperature}${area.temperature.toFixed(1)}°</span>`);
-            if (area.humidity != null) values.push(`<span class="sensor-value humidity">${this.metricIcons.humidity}${area.humidity.toFixed(1)}%</span>`);
-            if (area.co2 != null) values.push(`<span class="sensor-value co2">${this.metricIcons.co2}${Math.round(area.co2)}</span>`);
-            if (area.voc != null) values.push(`<span class="sensor-value voc">${this.metricIcons.voc}${Math.round(area.voc)}</span>`);
-            if (area.pressure != null) values.push(`<span class="sensor-value pressure">${this.metricIcons.pressure}${area.pressure.toFixed(2)} hPa</span>`);
-
             // Format last seen time for non-fresh areas
             let lastSeenText = '';
             if (!hasFreshData && area.lastSeenTimestamp) {
@@ -5950,7 +5889,7 @@ class NewDashboardLayout {
                     ${sensorBadge}
                     <span class="sensor-status ${insight.class}"></span>
                 </div>
-                <div class="sensor-values">${values.length > 0 ? values.join('') : '<span class="sensor-value">No readings</span>'}</div>
+                <div class="sensor-values">${this.readingValuesHtml(area.sensors)}</div>
                 <div class="sensor-insight ${insight.class}">
                     <span class="insight-icon">${insight.icon}</span>
                     <span class="insight-text">${insight.text}</span>
@@ -5966,26 +5905,6 @@ class NewDashboardLayout {
 
             container.appendChild(card);
         });
-    }
-
-    // Show outdoor sensor details in sidebar (legacy - for individual sensors)
-    showOutdoorSensorDetails(sensor) {
-        // Reuse the RoomDetailsSidebar for outdoor sensors
-        // Map the outdoor sensor data to the room data format
-        if (roomDetailsSidebar) {
-            const sensorData = {
-                temperature: sensor.temperature,
-                humidity: sensor.humidity,
-                co2: sensor.co2,
-                pm25: sensor.pm25,
-                voc: sensor.voc,
-                pressure: null,
-                sensorId: sensor.deviceId,
-                boardModel: sensor.boardModel,
-                sensorModels: sensor.sensorModels || {}
-            };
-            roomDetailsSidebar.open(sensor.name, sensorData);
-        }
     }
 
     // Show outdoor area details in sidebar (new - for grouped areas)
@@ -6284,9 +6203,10 @@ class NewDashboardLayout {
 
         for (const metric of metrics.filter(m => !only || m.type === only)) {
             try {
-                // Use outdoor device IDs for weather metrics, all devices for others
-                const deviceIdsToUse = outdoorMetrics.includes(metric.type)
-                    ? (this.outdoorDeviceIds || this.deviceIds)
+                // Weather and outdoor air use outdoor sensors, indoor air uses indoor ones, pressure uses all
+                const indoorIds = Object.values(this.currentAggregates?.rooms || {}).flatMap(room => Object.keys(room.sensors));
+                const deviceIdsToUse = metric.id === 'indoorAqiSparkline' ? indoorIds
+                    : outdoorMetrics.includes(metric.type) ? (this.outdoorDeviceIds || this.deviceIds)
                     : this.deviceIds;
 
                 // Skip if no devices for this metric type
@@ -13390,12 +13310,7 @@ class Respiro {
         // WESENSE sensors report every 5 minutes (10 min threshold)
         // Meshtastic sensors report every 30-60 minutes (61 min threshold)
         const now = Date.now();
-        const isReadingFresh = (reading, dataSource) => {
-            if (!reading?.timestamp) return false;
-            const threshold = getFreshnessThreshold(dataSource);
-            const readingTime = new Date(reading.timestamp).getTime();
-            return (now - readingTime) < threshold;
-        };
+        const isReadingFresh = (reading, dataSource) => isLive(reading, dataSource, now);
 
         const aggregates = {
             temperature: { values: [], avg: null, high: null, low: null, min: null, max: null, count: 0 },
@@ -13577,6 +13492,7 @@ class Respiro {
                     area.sensors[sensorId] = {
                         name: sensorName,
                         deviceId: sensorId,
+                        readings,
                         temperature: null,
                         humidity: null,
                         pm1: null,
@@ -13666,6 +13582,7 @@ class Respiro {
                     room.sensors[sensorId] = {
                         name: sensorName,
                         deviceId: sensorId,
+                        readings,
                         temperature: null,
                         humidity: null,
                         co2: null,
@@ -13930,79 +13847,29 @@ class Respiro {
             if (aggregates.outdoor[key]) calcStats(aggregates.outdoor[key]);
         });
 
-        // Calculate averaged values for each room from its contributing sensors
-        Object.keys(aggregates.rooms).forEach(roomName => {
-            const room = aggregates.rooms[roomName];
-            const sensors = Object.values(room.sensors || {});
-
-            if (sensors.length === 0) return;
-
-            // Helper to average non-null values
-            const avgMetric = (metricName) => {
-                const values = sensors
-                    .map(s => s[metricName])
-                    .filter(v => v != null);
-                return values.length > 0
-                    ? values.reduce((a, b) => a + b, 0) / values.length
-                    : null;
-            };
-
-            // Calculate averaged values for the room
-            room.temperature = avgMetric('temperature');
-            room.humidity = avgMetric('humidity');
-            room.co2 = avgMetric('co2');
-            room.pressure = avgMetric('pressure');
-            room.voc = avgMetric('voc');
-            room.pm1 = avgMetric('pm1');
-            room.pm25 = avgMetric('pm25');
-            room.pm10 = avgMetric('pm10');
-
-            // Merge sensor models from all sensors for legacy compatibility
-            sensors.forEach(s => {
-                if (s.sensorModels) {
-                    Object.assign(room.sensorModels, s.sensorModels);
-                }
-            });
-
-            // Use most recent data_source for freshness threshold
-            const mostRecentSensor = sensors.reduce((latest, s) => {
-                if (!latest) return s;
-                const latestTs = latest.lastUpdate ? new Date(latest.lastUpdate).getTime() : 0;
-                const sTs = s.lastUpdate ? new Date(s.lastUpdate).getTime() : 0;
-                return sTs > latestTs ? s : latest;
-            }, null);
-            if (mostRecentSensor) {
-                room.data_source = mostRecentSensor.data_source;
+        // Area figures (used by the advice lines) are the same ones the cards show
+        const areaFields = { temperature: 'temperature', humidity: 'humidity', co2: 'co2', pressure: 'pressure',
+            voc_index: 'voc', pm1_0: 'pm1', pm2_5: 'pm25', pm10: 'pm10' };
+        [...Object.values(aggregates.rooms), ...Object.values(aggregates.outdoorAreas)].forEach(area => {
+            const areaSensors = Object.values(area.sensors);
+            const medians = new Map(listReadings(areaSensors).map(r => [r.type, r.value]));
+            for (const [type, field] of Object.entries(areaFields)) {
+                area[field] = medians.get(type) ?? null;
             }
+            // The most recently live sensor sets the area's freshness limit
+            const latest = areaSensors.reduce((x, y) => Date.parse(y.lastUpdate || 0) > Date.parse(x.lastUpdate || 0) ? y : x);
+            area.data_source = latest.data_source;
+            areaSensors.forEach(sensor => Object.assign(area.sensorModels ??= {}, sensor.sensorModels));
         });
 
-        // Calculate averaged values for each outdoor area from its contributing sensors
-        Object.keys(aggregates.outdoorAreas).forEach(areaName => {
-            const area = aggregates.outdoorAreas[areaName];
-            const sensors = Object.values(area.sensors || {});
-
-            if (sensors.length === 0) return;
-
-            // Helper to average non-null values
-            const avgMetric = (metricName) => {
-                const values = sensors
-                    .map(s => s[metricName])
-                    .filter(v => v != null);
-                return values.length > 0
-                    ? values.reduce((a, b) => a + b, 0) / values.length
-                    : null;
-            };
-
-            // Calculate averaged values for the area
-            area.temperature = avgMetric('temperature');
-            area.humidity = avgMetric('humidity');
-            area.pm1 = avgMetric('pm1');
-            area.pm25 = avgMetric('pm25');
-            area.pm10 = avgMetric('pm10');
-            area.co2 = avgMetric('co2');
-            area.voc = avgMetric('voc');
-            area.pressure = avgMetric('pressure');
-        });
+        // The Indoor and Outdoor Air Quality boxes take the same median, across all their areas' sensors
+        for (const [section, areas] of [[aggregates.indoor, aggregates.rooms], [aggregates.outdoor, aggregates.outdoorAreas]]) {
+            const sectionSensors = Object.values(areas).flatMap(area => Object.values(area.sensors));
+            const medians = new Map(listReadings(sectionSensors).map(r => [r.type, r.value]));
+            for (const [type, field] of Object.entries({ ...areaFields, nox_index: 'nox' })) {
+                if (section[field]) section[field].avg = medians.get(type) ?? null;
+            }
+        }
 
         // NO fallback - only show data from correctly classified sensors
         // If no indoor sensors, indoor.co2 stays empty (count=0)
