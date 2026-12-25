@@ -117,6 +117,22 @@ MAP_CENTER_LNG=174.763
 MAP_ZOOM_LEVEL=10
 ```
 
+## Animated Maps
+
+A station renders its own data as animated maps of actual outdoor temperature or sea-level air pressure, using the map's colours:
+
+```bash
+docker compose exec respiro node src/render.js --metric pressure --area europe --from 2026-11-16 --to 2026-11-23
+```
+
+`--metric` is `pressure` or `temperature`, `--area` is `europe`, `north-america`, `nz` or `australia`, and `--to` is not included. Each run writes to `data/renders`, served at `/animations/`:
+
+- `<name>.mp4`: the video
+- `<name>.html`: plays it, and shows the readings of the sensors behind any point you click
+- `<name>.json.gz`: the data and settings used; `--input <file>` renders the same video from it with no database
+
+Temperature uses sensors marked outdoor or mixed. Pressure is converted to sea level from each sensor's altitude. A sensor that disagrees with its neighbours for the whole period, or has fewer than three within 250 km, is left out. Areas with no sensor within 150 km stay blank. Nothing is written to the database. Running outside Docker needs `ffmpeg` on the path.
+
 ## Architecture
 
 ```

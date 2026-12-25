@@ -3,6 +3,7 @@ const fs = require('fs');
 const https = require('https');
 
 const { sameSetting } = require('./deployment-setting');
+const { shadingReadings } = require('./sea-level');
 const SAME_SETTING = sameSetting();
 
 class ClickHouseClient {
@@ -861,7 +862,7 @@ class ClickHouseClient {
                     max(value) as max_value,
                     count(DISTINCT device_id) as sensor_count,
                     max(timestamp) as latest_timestamp
-                FROM sensor_readings
+                FROM ${shadingReadings(readingType)}
                 ${whereClause}
                 ${whereClause ? 'AND' : 'WHERE'} reading_type = {readingType:String}
                     AND ${SAME_SETTING}

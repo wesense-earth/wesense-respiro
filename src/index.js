@@ -751,6 +751,9 @@ app.get('/flasher', (req, res) => {
     res.redirect(process.env.FLASHER_URL);
 });
 
+// Videos and pages made by src/render.js
+app.use('/animations', express.static(path.join(__dirname, '../data/renders')));
+
 app.use(express.static(path.join(__dirname, '../public'), {
     etag: false,
     setHeaders: (res, filePath) => {

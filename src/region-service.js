@@ -5,6 +5,7 @@
  */
 
 const { sameSetting } = require('./deployment-setting');
+const { shadingReadings } = require('./sea-level');
 
 class RegionService {
     constructor(clickHouseClient) {
@@ -121,7 +122,7 @@ class RegionService {
                             max(value) as max_value,
                             count(DISTINCT device_id) as sensor_count,
                             max(timestamp) as latest_timestamp
-                        FROM wesense.sensor_readings
+                        FROM ${shadingReadings(metric)}
                         WHERE reading_type = {metric:String}
                           AND ${sameSetting()}
                           AND timestamp > now() - INTERVAL ${interval}
@@ -165,7 +166,7 @@ class RegionService {
                         max(sr.timestamp) as latest_timestamp
                     FROM (
                         SELECT device_id, value, timestamp, latitude, longitude
-                        FROM wesense.sensor_readings
+                        FROM ${shadingReadings(metric)}
                         WHERE reading_type = {metric:String}
                           AND ${sameSetting()}
                           AND timestamp > now() - INTERVAL ${interval}
@@ -326,7 +327,7 @@ class RegionService {
                             min(sr.value) as min_value,
                             max(sr.value) as max_value,
                             max(sr.timestamp) as latest_timestamp
-                        FROM wesense.sensor_readings sr
+                        FROM ${shadingReadings(metric)} sr
                         INNER JOIN device_classifications dc ON sr.device_id = dc.device_id
                         WHERE sr.reading_type = {metric:String}
                           AND ${sameSetting('sr')}
@@ -394,7 +395,7 @@ class RegionService {
                             min(sr.value) as min_value,
                             max(sr.value) as max_value,
                             max(sr.timestamp) as latest_timestamp
-                        FROM wesense.sensor_readings sr
+                        FROM ${shadingReadings(metric)} sr
                         INNER JOIN device_classifications dc ON sr.device_id = dc.device_id
                         WHERE sr.reading_type = {metric:String}
                           AND ${sameSetting('sr')}
@@ -543,7 +544,7 @@ class RegionService {
                             min(sr.value) as min_value,
                             max(sr.value) as max_value,
                             max(sr.timestamp) as latest_timestamp
-                        FROM wesense.sensor_readings sr
+                        FROM ${shadingReadings(metric)} sr
                         INNER JOIN device_classifications dc ON sr.device_id = dc.device_id
                         WHERE sr.reading_type = {metric:String}
                           AND ${sameSetting('sr')}
@@ -606,7 +607,7 @@ class RegionService {
                             min(sr.value) as min_value,
                             max(sr.value) as max_value,
                             max(sr.timestamp) as latest_timestamp
-                        FROM wesense.sensor_readings sr
+                        FROM ${shadingReadings(metric)} sr
                         INNER JOIN device_classifications dc ON sr.device_id = dc.device_id
                         WHERE sr.reading_type = {metric:String}
                           AND ${sameSetting('sr')}
@@ -735,7 +736,7 @@ class RegionService {
                            min(sr.value) as min_value,
                            max(sr.value) as max_value,
                            max(sr.timestamp) as latest_timestamp
-                    FROM wesense.sensor_readings sr
+                    FROM ${shadingReadings(metric)} sr
                     INNER JOIN device_classifications dc ON sr.device_id = dc.device_id
                     WHERE sr.reading_type = {metric:String}
                       AND ${sameSetting('sr')}
@@ -1806,7 +1807,7 @@ class RegionService {
                         argMax(board_model, timestamp) as board_model,
                         avg(value) as avg_value,
                         max(timestamp) as latest_timestamp
-                    FROM wesense.sensor_readings
+                    FROM ${shadingReadings(metric)}
                     WHERE reading_type = {metric:String}
                       AND ${sameSetting()}
                       AND timestamp > now() - INTERVAL ${interval}
