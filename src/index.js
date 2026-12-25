@@ -3,6 +3,7 @@ const dns = require('dns');
 dns.setDefaultResultOrder('ipv4first');
 
 const express = require('express');
+const { parseSettings, loadData } = require('./visualisation-data');
 const compression = require('compression');
 const path = require('path');
 const fs = require('fs');
@@ -751,9 +752,6 @@ app.get('/flasher', (req, res) => {
     res.redirect(process.env.FLASHER_URL);
 });
 
-// Videos and pages made by src/render.js
-app.use('/animations', express.static(path.join(__dirname, '../data/renders')));
-
 app.use(express.static(path.join(__dirname, '../public'), {
     etag: false,
     setHeaders: (res, filePath) => {
@@ -1176,6 +1174,34 @@ app.get('/api/sensors', async (req, res) => {
         console.error('Error fetching sensors from ClickHouse:', error);
         // Full error stays in the server log; ClickHouse messages can include query text and hosts
         return res.status(500).json({ error: 'Failed to query sensors' });
+    }
+});
+
+// Data for the Visualisations tab. Builds run one at a time so long ranges cannot pile up.
+// shortcut: one queue for everyone; allow parallel builds when a public station has many users.
+let visualisationQueue = Promise.resolve();
+const visualisationBuilds = new Map();
+app.get('/api/visualisations/data', async (req, res) => {
+    let settings;
+    try {
+        settings = parseSettings(req.query);
+    } catch (error) {
+        return res.status(400).json({ error: error.message });
+    }
+    const key = JSON.stringify(settings);
+    let build = visualisationBuilds.get(key);
+    if (!build) {
+        if (visualisationBuilds.size >= 10) return res.status(429).json({ error: 'The station is busy; try again shortly' });
+        build = visualisationQueue.then(() => loadData(clickHouseClient, settings, path.join(__dirname, '../data/vis-cache')))
+            .finally(() => visualisationBuilds.delete(key));
+        visualisationQueue = build.catch(() => {});
+        visualisationBuilds.set(key, build);
+    }
+    try {
+        res.json(await build);
+    } catch (error) {
+        console.error('Error building visualisation data:', error);
+        res.status(500).json({ error: 'Failed to build the visualisation data' });
     }
 });
 

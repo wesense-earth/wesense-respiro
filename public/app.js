@@ -11942,14 +11942,13 @@ class Respiro {
         navTabs.forEach(tab => {
             tab.addEventListener('click', () => {
                 const view = tab.dataset.view;
+                // Update URL hash without scrolling
+                history.replaceState(null, '', `#${view}`);
                 this.switchView(view);
 
                 // Update active tab
                 navTabs.forEach(t => t.classList.remove('active'));
                 tab.classList.add('active');
-
-                // Update URL hash without scrolling
-                history.replaceState(null, '', `#${view}`);
             });
         });
 
@@ -11959,7 +11958,7 @@ class Respiro {
         const hashView = hashParts[0];
         // The starting view is drawn by init() once every component exists
         this.initialView = document.querySelector('.nav-tab.active').dataset.view;
-        if (hashView && ['map', 'dashboard', 'stats'].includes(hashView)) {
+        if (hashView && ['map', 'dashboard', 'stats', 'visualisations'].includes(hashView)) {
             this.initialView = hashView;
             navTabs.forEach(t => {
                 t.classList.toggle('active', t.dataset.view === hashView);
@@ -11984,6 +11983,16 @@ class Respiro {
             clearInterval(this._statsInterval);
             this._statsInterval = null;
         }
+
+        const visualisations = view === 'visualisations';
+        document.getElementById('visView').classList.toggle('active', visualisations);
+        if (visualisations) {
+            mapView.classList.remove('active');
+            dashboardView.classList.remove('active');
+            window.Visualisations.show();
+            return;
+        }
+        window.Visualisations.hide();
 
         if (view === 'map') {
             mapView.classList.add('active');

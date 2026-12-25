@@ -1771,6 +1771,23 @@
             position: relative;
         }
 
+        /* Visualisations */
+        #visView { background: var(--bg-primary); overflow-y: auto; }
+        .vis-content { max-width: 820px; margin: 0 auto; padding: 16px; color: var(--text-primary); }
+        .vis-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+        .vis-controls label { display: flex; flex-direction: column; font-size: 12px; gap: 2px; }
+        .vis-controls .vis-check { flex-direction: row; align-items: center; gap: 6px; padding-bottom: 6px; }
+        .vis-controls select, .vis-controls input[type="date"], .vis-content button {
+            font: inherit; font-size: 14px; padding: 5px 8px; border-radius: 6px;
+            border: 1px solid var(--text-secondary); background: var(--bg-primary); color: var(--text-primary);
+        }
+        #vis-summary { margin: 12px 0; font-size: 14px; }
+        #vis-canvas { width: 100%; aspect-ratio: 1; background: #000; cursor: crosshair; }
+        .vis-transport { display: flex; gap: 10px; align-items: center; }
+        .vis-transport input { flex: 1; }
+        #vis-chart { width: 100%; height: auto; background: #111; margin-top: 12px; }
+        #vis-chart[hidden] { display: none; }
+
         /* Dashboard Styles */
         #dashboardView {
             background: var(--bg-primary);
@@ -7971,6 +7988,7 @@
             <button class="nav-tab active" data-view="dashboard">Dashboard</button>
             <button class="nav-tab" data-view="map">Map</button>
             <button class="nav-tab" data-view="stats">Stats</button>
+            <button class="nav-tab" data-view="visualisations">Visualisations</button>
         </div>
         <!-- Same menu as wesense.earth: app views first, then the site's sections -->
         <span class="nav-separator nav-site-separator">|</span>
@@ -8244,6 +8262,31 @@
     </div> <!-- End Map View -->
 
     <!-- Dashboard Views -->
+    <div id="visView" class="view-container">
+        <div class="vis-content">
+            <div class="vis-controls">
+                <label>Visualisation <select id="vis-vis"></select></label>
+                <label>Area <select id="vis-area"></select></label>
+                <label>From <input type="date" id="vis-from"></label>
+                <label>To <input type="date" id="vis-to"></label>
+                <label>Time step <select id="vis-step"></select></label>
+                <label class="vis-check"><input type="checkbox" id="vis-confirmed"> Confirmed only</label>
+                <button type="button" id="vis-generate">Generate</button>
+                <button type="button" id="vis-download">Download data</button>
+                <label>Open data file <input type="file" id="vis-file" accept=".json,application/json"></label>
+            </div>
+            <p id="vis-summary" aria-live="polite">Choose what to see, then Generate.</p>
+            <div id="vis-player" hidden>
+                <canvas id="vis-canvas" width="1080" height="1080" role="img" aria-label="Animated map of the chosen readings"></canvas>
+                <div class="vis-transport">
+                    <button type="button" id="vis-play">Play</button>
+                    <input type="range" id="vis-scrub" min="0" value="0" aria-label="Time">
+                </div>
+            </div>
+            <svg id="vis-chart" viewBox="0 0 720 250" role="img" aria-label="Readings of the nearby sensors over the period" hidden></svg>
+        </div>
+    </div>
+
     <div id="dashboardView" class="view-container active">
         <div class="dashboard-content">
             <!-- My Sensors View (New Widget Dashboard) -->
@@ -9641,6 +9684,8 @@
     <!-- Chart.js date adapter for time scales -->
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
     <script src="/colour-scales.js"></script>
+    <script src="/vis-core.js"></script>
+    <script src="/visualisations.js"></script>
     <script src="/app.js"></script>
 </body>
 </html>
