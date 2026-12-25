@@ -225,15 +225,16 @@ function drawLabels(ctx, settings, time, sensorCount) {
         ctx.fillStyle = step.color;
         ctx.fillRect(24 + i * width, SIZE - 98, width, 16);
         // A number marks the boundary it sits under; the last band is everything above
-        if (i < legend.length - 1) text(`${parseFloat(step.value.replace('<', ''))}`, 24 + (i + 1) * width, SIZE - 58, 16, 'center');
+        if (i < legend.length - 1) text(`${parseFloat(step.value.replace(/</g, ''))}`, 24 + (i + 1) * width, SIZE - 58, 16, 'center');
     });
 }
 
 async function renderVideo(snapshot, base) {
     const { settings, rows } = snapshot;
     const file = `${base}.mp4`;
-    GlobalFonts.registerFromPath(
-        path.join(path.dirname(require.resolve('dejavu-fonts-ttf/package.json')), 'ttf', 'DejaVuSans-Bold.ttf'), 'DejaVu');
+    if (!GlobalFonts.registerFromPath(path.join(__dirname, 'fonts', 'DejaVuSans-Bold.ttf'), 'DejaVu')) {
+        throw new Error('Cannot load src/fonts/DejaVuSans-Bold.ttf');
+    }
 
     const byDevice = new Map();
     for (const [id, hour, value, lat, lon] of rows) {
