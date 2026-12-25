@@ -8270,38 +8270,8 @@ class Respiro {
         // Return color stops for the legend
         switch (metric) {
             case 'temperature':
-                // Comprehensive temperature scale from -90°C to +60°C
-                // Based on meteorological standards with BOM 2013 extension colors
-                return [
-                    { value: '-80', color: '#F2F2F2' },  // Terminal Cold - Ghost White
-                    { value: '-70', color: '#9FAEB5' },  // Abyssal Cold - Steel Grey
-                    { value: '-60', color: '#6A5ACD' },  // Deep Polar - Desaturated Violet
-                    { value: '-50', color: '#4B0082' },  // Severe Polar - Deep Indigo
-                    { value: '-40', color: '#00008B' },  // Extreme Cold - Dark Blue-Violet
-                    { value: '-30', color: '#0047AB' },  // Very Cold - Medium Blue
-                    { value: '-20', color: '#1E90FF' },  // Cold - Cobalt Blue
-                    { value: '-10', color: '#00BFFF' },  // Deep Freeze - Cerulean
-                    { value: '-5', color: '#87CEEB' },   // Freeze - Sky Blue
-                    { value: '0', color: '#E0FFFF' },    // Frost - Pale Aqua
-                    { value: '5', color: '#006400' },    // Thaw - Dark Green (0°C boundary)
-                    { value: '10', color: '#228B22' },   // Cool - Forest Green
-                    { value: '15', color: '#32CD32' },   // Mild - Kelly Green
-                    { value: '20', color: '#ADFF2F' },   // Moderate - Chartreuse
-                    { value: '25', color: '#FFFF00' },   // Warm - Yellow
-                    { value: '30', color: '#FFD700' },   // Very Warm - Goldenrod
-                    { value: '35', color: '#FFA500' },   // Hot - Orange
-                    { value: '40', color: '#FF8C00' },   // Very Hot - Dark Orange
-                    { value: '42', color: '#FF4500' },   // Extreme Heat I - Red-Orange
-                    { value: '44', color: '#FF0000' },   // Extreme Heat II - Bright Red
-                    { value: '46', color: '#8B0000' },   // Extreme Heat III - Dark Red
-                    { value: '48', color: '#800000' },   // Critical Heat - Maroon
-                    { value: '50', color: '#200000' },   // The Gap - Black/V. Dark Brown
-                    { value: '52', color: '#993399' },   // BOM Extension I - Deep Purple
-                    { value: '54', color: '#FF00FF' },   // BOM Extension II - Magenta
-                    { value: '56', color: '#FF1493' },   // Hyper-Thermal - Deep Pink
-                    { value: '58', color: '#FF69B4' },   // Projected - Hot Pink
-                    { value: '60', color: '#FFC0CB' }    // Theoretical - Incandescent Pink/White
-                ];
+            case 'pressure':
+                return window.ColourScales.legend(metric);
             case 'humidity':
                 return [
                     { value: '<20', color: '#e74c3c' },
@@ -8309,14 +8279,6 @@ class Respiro {
                     { value: '50', color: '#2ecc71' },
                     { value: '70', color: '#3498db' },
                     { value: '>80', color: '#1e3a5f' }
-                ];
-            case 'pressure':
-                return [
-                    { value: '<990', color: '#e74c3c' },
-                    { value: '1000', color: '#f39c12' },
-                    { value: '1013', color: '#2ecc71' },
-                    { value: '1025', color: '#3498db' },
-                    { value: '>1035', color: '#1e3a5f' }
                 ];
             case 'co2':
                 return [
@@ -8514,36 +8476,8 @@ class Respiro {
         // Legend shows upper bounds, so use <= to include boundary values
         switch (metric) {
             case 'temperature':
-                // Comprehensive temperature scale from -90°C to +60°C
-                // Based on meteorological standards with BOM 2013 extension colors
-                if (value <= -80) return '#F2F2F2';  // <= -80: Terminal Cold - Ghost White
-                if (value <= -70) return '#9FAEB5';  // -80 to -70: Abyssal Cold - Steel Grey
-                if (value <= -60) return '#6A5ACD';  // -70 to -60: Deep Polar - Desaturated Violet
-                if (value <= -50) return '#4B0082';  // -60 to -50: Severe Polar - Deep Indigo
-                if (value <= -40) return '#00008B';  // -50 to -40: Extreme Cold - Dark Blue-Violet
-                if (value <= -30) return '#0047AB';  // -40 to -30: Very Cold - Medium Blue
-                if (value <= -20) return '#1E90FF';  // -30 to -20: Cold - Cobalt Blue
-                if (value <= -10) return '#00BFFF';  // -20 to -10: Deep Freeze - Cerulean
-                if (value <= -5) return '#87CEEB';   // -10 to -5: Freeze - Sky Blue
-                if (value <= 0) return '#E0FFFF';    // -5 to 0: Frost - Pale Aqua
-                if (value <= 5) return '#006400';    // 0 to 5: Thaw - Dark Teal/Green
-                if (value <= 10) return '#228B22';   // 5 to 10: Cool - Forest Green
-                if (value <= 15) return '#32CD32';   // 10 to 15: Mild - Kelly Green
-                if (value <= 20) return '#ADFF2F';   // 15 to 20: Moderate - Chartreuse
-                if (value <= 25) return '#FFFF00';   // 20 to 25: Warm - Yellow
-                if (value <= 30) return '#FFD700';   // 25 to 30: Very Warm - Goldenrod
-                if (value <= 35) return '#FFA500';   // 30 to 35: Hot - Orange
-                if (value <= 40) return '#FF8C00';   // 35 to 40: Very Hot - Dark Orange
-                if (value <= 42) return '#FF4500';   // 40 to 42: Extreme Heat I - Red-Orange
-                if (value <= 44) return '#FF0000';   // 42 to 44: Extreme Heat II - Bright Red
-                if (value <= 46) return '#8B0000';   // 44 to 46: Extreme Heat III - Dark Red
-                if (value <= 48) return '#800000';   // 46 to 48: Critical Heat - Maroon
-                if (value <= 50) return '#200000';   // 48 to 50: The Gap - Black/V. Dark Brown
-                if (value <= 52) return '#993399';   // 50 to 52: BOM Extension I - Deep Purple
-                if (value <= 54) return '#FF00FF';   // 52 to 54: BOM Extension II - Magenta
-                if (value <= 56) return '#FF1493';   // 54 to 56: Hyper-Thermal - Deep Pink
-                if (value <= 58) return '#FF69B4';   // 56 to 58: Projected - Hot Pink
-                return '#FFC0CB';                    // > 58: Theoretical - Incandescent Pink/White
+            case 'pressure':
+                return window.ColourScales.colourFor(metric, value);
 
             case 'humidity':
                 if (value <= 20) return '#e74c3c';  // Very dry - red
@@ -8552,14 +8486,6 @@ class Respiro {
                 if (value <= 70) return '#f39c12';  // Humid - yellow
                 if (value <= 80) return '#3498db';  // Very humid - blue
                 return '#1e3a5f';                    // Saturated - dark blue
-
-            case 'pressure':
-                const pressureHPa = value < 200 ? value * 10 : value;
-                if (pressureHPa <= 980) return '#e74c3c';  // Very low (stormy)
-                if (pressureHPa <= 1000) return '#f39c12'; // Low (rain likely)
-                if (pressureHPa <= 1020) return '#2ecc71'; // Normal
-                if (pressureHPa <= 1040) return '#5dade2'; // High (fair)
-                return '#3498db';                           // Very high
 
             case 'co2':
                 if (value <= 400) return '#2ecc71';  // Outdoor levels - green

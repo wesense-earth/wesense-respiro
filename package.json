@@ -6,7 +6,9 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node src/index.js",
-    "setup-boundaries": "bash tools/setup_boundaries.sh"
+    "setup-boundaries": "bash tools/setup_boundaries.sh",
+    "render": "node src/render.js",
+    "test": "node --test"
   },
   "keywords": [
     "environmental",
@@ -20,7 +22,9 @@
   "license": "AGPL-3.0-only",
   "dependencies": {
     "@clickhouse/client": "^1.26.0",
+    "@napi-rs/canvas": "^1.2.1",
     "compression": "^1.8.2",
+    "dejavu-fonts-ttf": "^2.37.3",
     "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "geoip-lite": "^2.0.3",
