@@ -1741,6 +1741,12 @@
             color: white;
         }
 
+        /* Not enough room for the section links below 1400 px: keep the app
+           views, Home, Flasher and Docs (as on the docs site) */
+        @media (max-width: 1399px) {
+            .nav-site-links a[href*="/#"] { display: none; }
+        }
+
         @media (max-width: 1200px) {
             .nav-site-links,
             .nav-site-separator {
