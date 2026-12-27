@@ -163,8 +163,6 @@ class ClickHouseClient {
                         geo_country: row.geo_country,
                         geo_subdivision: row.geo_subdivision,
                         node_name: row.node_name || types?.classified_node_name || '',
-                        board_model: row.board_model,
-                        firmware_version: row.firmware_version,
                         data_source: row.data_source,
                         deployment_location: row.deployment_location,
                         deployment_type: types?.deployment_type || '',
@@ -185,7 +183,11 @@ class ClickHouseClient {
                 };
             }
 
-            for (const [deviceId, row] of Object.entries(newest)) sensorData[deviceId].lora_radio = row.lora_radio;
+            // What the device is and runs comes from its newest reading: a type it has stopped
+            // sending would otherwise report an old board or firmware
+            for (const [deviceId, { lora_radio, board_model, firmware_version }] of Object.entries(newest)) {
+                Object.assign(sensorData[deviceId], { lora_radio, board_model, firmware_version });
+            }
 
             console.log(`Fetched ${Object.keys(sensorData).length} devices from ClickHouse`);
             return sensorData;
