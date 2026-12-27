@@ -13,11 +13,19 @@ function seaLevelPressure(alias = '') {
     };
 }
 
+// Outside the coldest and hottest air ever measured on Earth: a faulty sensor, not weather
+const POSSIBLE_TEMPERATURE = 'value BETWEEN -90 AND 60';
+
 /**
  * The table the map's region shading reads: the readings themselves, except that pressure is
- * shaded at sea level.
+ * shaded at sea level and impossible temperatures are left out, so one faulty sensor cannot
+ * colour a whole region. Stored readings are never changed.
  */
 function shadingReadings(metric) {
+    if (metric === 'temperature') {
+        return `(SELECT * FROM wesense.sensor_readings
+        WHERE reading_type = 'temperature' AND ${POSSIBLE_TEMPERATURE})`;
+    }
     if (metric !== 'pressure') return 'wesense.sensor_readings';
     const { value, condition } = seaLevelPressure();
     return `(SELECT * REPLACE (${value} AS value) FROM wesense.sensor_readings
