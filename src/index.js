@@ -13,6 +13,7 @@ require('dotenv').config();
 
 const ClickHouseClient = require('./clickhouse-client');
 const RegionService = require('./region-service');
+const { ownerRoutes } = require('./owner');
 
 // Internal TLS: upgrade http:// URLs to https:// when TLS_ENABLED
 const tlsUpgrade = (url) => {
@@ -663,6 +664,8 @@ app.use(compression({
     }
 }));
 app.use(express.json());
+ownerRoutes(app, process.env.OWNER_MQTT_URL);
+app.get('/my-sensors', (req, res) => res.sendFile(path.join(__dirname, '../public/my-sensors.html')));
 
 // Serve vector tiles from PMTiles archive as individual tile responses.
 // Reverse proxies (nginx/SWAG/Caddy) corrupt PMTiles HTTP range requests by

@@ -1,0 +1,12 @@
+:root { color-scheme: light dark; }
+body { font: 16px/1.5 system-ui, sans-serif; margin: 0; padding: 1rem; }
+main { max-width: 40rem; margin: auto; }
+label { display: block; margin: .6rem 0; }
+label input:not([type=checkbox]), label select { display: block; box-sizing: border-box; width: 100%; padding: .45rem; font: inherit; }
+label.inline { font-size: .9rem; }
+button { font: inherit; padding: .45rem .9rem; cursor: pointer; }
+article { border: 1px solid #8886; border-radius: 8px; padding: .8rem; margin: .8rem 0; }
+article h3 { margin: 0; }
+code, pre { overflow-wrap: anywhere; white-space: pre-wrap; }
+.warn { color: #c0392b; }
+article button { margin: 0 .4rem .4rem 0; }
