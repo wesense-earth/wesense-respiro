@@ -121,7 +121,7 @@ function ownerRoutes(app, url) {
             if (e instanceof BadRequest) return res.status(400).json({ error: e.message });
             if (/not authori|bad user|identifier rejected/i.test(e.message)) return res.status(403).json({ error: 'The broker refused that login.' });
             console.error(`My sensors: ${path} failed: ${e.message}`);
-            res.status(502).json({ error: 'Could not reach the broker. Try again.' });
+            res.status(503).json({ error: 'Could not reach the broker. Try again.' });
         } finally {
             busy--;
         }
