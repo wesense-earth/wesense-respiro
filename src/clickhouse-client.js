@@ -4,6 +4,7 @@ const https = require('https');
 
 const { sameSetting } = require('./deployment-setting');
 const { shadingReadings } = require('./sea-level');
+const { latestRadio } = require('../public/radio');
 const SAME_SETTING = sameSetting();
 
 class ClickHouseClient {
@@ -124,7 +125,8 @@ class ClickHouseClient {
                     argMaxMerge(unit) as unit,
                     argMaxMerge(deployment_location) as deployment_location,
                     argMaxMerge(node_info) as node_info,
-                    argMaxMerge(node_info_url) as node_info_url
+                    argMaxMerge(node_info_url) as node_info_url,
+                    argMaxMerge(lora_radio) as lora_radio
                 FROM wesense.sensor_latest
                 ${deviceIds ? 'WHERE device_id IN {deviceIds:Array(String)}' : ''}
                 GROUP BY device_id, reading_type
@@ -144,8 +146,10 @@ class ClickHouseClient {
             // Group by device_id
             const sensorData = {};
 
+            const newest = {};
             for (const row of rows) {
                 const deviceId = row.device_id;
+                newest[deviceId] = latestRadio(newest[deviceId], row);
 
                 if (!sensorData[deviceId]) {
                     const types = deploymentTypes[deviceId];
@@ -178,6 +182,8 @@ class ClickHouseClient {
                     sensor_model: row.sensor_model
                 };
             }
+
+            for (const [deviceId, row] of Object.entries(newest)) sensorData[deviceId].lora_radio = row.lora_radio;
 
             console.log(`Fetched ${Object.keys(sensorData).length} devices from ClickHouse`);
             return sensorData;

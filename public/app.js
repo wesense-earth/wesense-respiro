@@ -10110,6 +10110,10 @@ class Respiro {
         if (boardModel && boardModel !== 'Unknown') {
             html += `<p style="margin: 0;"><strong>Board:</strong> ${boardModel}</p>`;
         }
+        const radio = window.formatRadio(sensor.lora_radio);
+        if (radio) {
+            html += `<p style="margin: 0;"><strong>LoRaWAN:</strong> ${this.escapeHtml(radio)}</p>`;
+        }
 
         // Show last updated time
         if (sensor.lastUpdated) {

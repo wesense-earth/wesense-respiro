@@ -1066,6 +1066,7 @@ function buildSensorResponse(poolData, outputData) {
             locality: data.deployment_location,
             readings: data.readings || {},
             board_model: data.board_model,
+            lora_radio: data.lora_radio,
             data_source: data.data_source,
             deployment_type: data.deployment_type,
             // Freshness info
