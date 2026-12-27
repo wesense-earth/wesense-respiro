@@ -594,6 +594,14 @@ function getPrecomputedData(adminLevel, metric, deployment = 'outdoor', timeWind
     return precomputedRegions[adminLevel]?.[metric]?.[deployment]?.[timeWindow] || null;
 }
 
+// Live region aggregates, shared by the map's colours and the area popup so the two always agree
+async function getLiveRegionData(adminLevel, metric, deployment, range) {
+    const cached = getPrecomputedData(adminLevel, metric, deployment, range);
+    if (cached) return cached;
+    const data = await regionService.precomputeRegions(metric, adminLevel, range, deployment);
+    return { ...data, timestamp: Date.now(), on_demand: true };
+}
+
 /**
  * Wait for ClickHouse connection, retrying until connected
  */
@@ -1405,25 +1413,12 @@ app.get('/api/regions/data', async (req, res) => {
             console.error(`Historical query failed for ${timestamp}:`, err.message);
         }
     } else {
-        // Live query: try precomputed cache first
-        data = getPrecomputedData(adminLevel, metric, deployment, range);
-
-        // Fall back to lower admin levels if higher ones aren't available yet
-        while (!data && adminLevel > 0) {
-            adminLevel--;
-            data = getPrecomputedData(adminLevel, metric, deployment, range);
-        }
-
-        // If not pre-computed, try on-demand query
-        // This handles: non-precomputed time windows, custom deployment combinations
-        if (!data) {
-            isOnDemand = true;
-            try {
-                const onDemandData = await regionService.precomputeRegions(metric, adminLevel, range, deployment);
-                data = { ...onDemandData, timestamp: Date.now(), on_demand: true };
-            } catch (err) {
-                console.error(`On-demand query failed for ${deployment} ${range}:`, err.message);
-            }
+        // Live query: precomputed, or computed now for a combination that is not
+        try {
+            data = await getLiveRegionData(adminLevel, metric, deployment, range);
+            isOnDemand = Boolean(data.on_demand);
+        } catch (err) {
+            console.error(`On-demand query failed for ${deployment} ${range}:`, err.message);
         }
     }
 
@@ -1526,7 +1521,7 @@ app.get('/api/regions/at-point', async (req, res) => {
         const regions = await regionService.getRegionsAtPoint(parseFloat(lat), parseFloat(lng));
 
         // Determine which admin level to show based on zoom
-        const adminLevel = parseInt(zoom) <= 1 ? 0 : parseInt(zoom) <= 5 ? 1 : 2;
+        const adminLevel = regionService.getAdminLevelForZoom(parseInt(zoom));
         const admKey = `adm${adminLevel}`;
         const region = regions[admKey];
 
@@ -1544,9 +1539,8 @@ app.get('/api/regions/at-point', async (req, res) => {
         const timeWindow = timestamp ? '1h' : range;
         const isHistorical = !!timestamp;
 
-        // Look up pre-computed data for this region with deployment filter and time window
-        const precomputed = precomputedRegions[adminLevel]?.[metric]?.[deployment]?.[timeWindow];
-        let regionData = precomputed?.regions?.[region.region_id];
+        const live = isHistorical ? null : await getLiveRegionData(adminLevel, metric, deployment, timeWindow);
+        let regionData = live?.regions[region.region_id];
 
         // For historical queries, use fast single-region query (not the slow all-regions query)
         if (isHistorical) {
@@ -1574,8 +1568,8 @@ app.get('/api/regions/at-point', async (req, res) => {
             is_historical: isHistorical,
             data: regionData || null,
             devices,  // List of contributing devices (empty for historical)
-            unit: precomputed?.unit || { temperature: '°C', humidity: '%', pressure: 'hPa', co2: 'ppm', pm2_5: 'µg/m³', voc_index: '' }[metric] || '',
-            precomputed_at: precomputed?.timestamp ? new Date(precomputed.timestamp).toISOString() : null,
+            unit: live?.unit || { temperature: '°C', humidity: '%', pressure: 'hPa', co2: 'ppm', pm2_5: 'µg/m³', voc_index: '' }[metric] || '',
+            precomputed_at: live && !live.on_demand ? new Date(live.timestamp).toISOString() : null,
             all_regions: regions  // Include all admin levels for debugging
         });
     } catch (error) {
