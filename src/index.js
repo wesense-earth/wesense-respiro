@@ -1418,7 +1418,7 @@ app.get('/api/regions/data', async (req, res) => {
             data = await getLiveRegionData(adminLevel, metric, deployment, range);
             isOnDemand = Boolean(data.on_demand);
         } catch (err) {
-            console.error(`On-demand query failed for ${deployment} ${range}:`, err.message);
+            console.error('On-demand query failed for %s %s:', deployment, range, err.message);
         }
     }
 
