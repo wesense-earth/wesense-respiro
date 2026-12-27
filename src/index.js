@@ -772,9 +772,9 @@ app.get('/', (req, res) => {
 
 // Time window of network data used for swarm (H3 cell) statistics when a
 // request asks for specific devices. Only fresh sensors count towards a swarm
-// (longest freshness threshold is ~1 hour); the window also sets which recent
-// peers are listed in swarm_sensors.
-const SWARM_POOL_RANGE = '24h';
+// (longest freshness threshold is ~1 hour). The window also sets which peers are
+// listed in swarm_sensors: all of them, so the panel can filter by any timeframe.
+const SWARM_POOL_RANGE = 'all';
 
 // Network-wide results (every device's latest readings) are expensive to build
 // and change slowly, so each is shared by every request instead of being built

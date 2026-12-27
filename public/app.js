@@ -83,6 +83,47 @@ function areaReadings(sensors) {
     return listReadings(sensors).filter(r => !r.style.device);
 }
 
+// The readings these sensors have sent in the last `rangeMs`: what both panels' dropdowns offer.
+// Battery level is graphed beside each sensor instead.
+function readingsWithin(sensors, rangeMs) {
+    const since = Date.now() - rangeMs;
+    return listReadings(sensors, reading => Date.parse(reading.timestamp) >= since)
+        .filter(r => r.type !== 'battery_level');
+}
+
+// The sensors placed 'indoor' or 'outdoor' (mixed counts as outdoor); every sensor when `place` is null
+function placeSensors(sensors, place) {
+    return sensors.filter(sensor => {
+        const deployment = (sensor.deployment_type || '').toLowerCase();
+        return !place || (deployment === 'mixed' ? 'outdoor' : deployment) === place;
+    });
+}
+
+// Which of these sensors sent `type` within `range`, each with its history: what both panels list
+async function contributingSensors(sensors, idOf, type, range) {
+    const histories = await Promise.all(sensors.map(async sensor => {
+        const response = await fetch(`/api/history?device_id=${encodeURIComponent(idOf(sensor))}&reading_type=${encodeURIComponent(type)}&range=${range}`);
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return { sensor, historyData: (await response.json()).historyData || [] };
+    }));
+    return histories.filter(entry => entry.historyData.length > 0);
+}
+
+// Every dashboard sensor that has ever sent a metric, with what it reads now (null if not live).
+// `source` is 'indoor' or 'outdoor' for the air quality cards; pressure takes every sensor.
+function metricSensors(sensors, type, source) {
+    const place = source || (type === 'pressure' ? null : 'outdoor');
+    return placeSensors(sensors, place).filter(sensor => sensor.readings?.[type])
+        .map(sensor => ({
+        id: sensor.deviceId,
+        name: sensor.name || sensor.deviceId,
+        value: listReadings([sensor]).find(r => r.type === type)?.value ?? null,
+        isIndoor: (sensor.deployment_type || '').toLowerCase() === 'indoor',
+        boardModel: sensor.board_model || null,
+        sensorModel: sensor.readings[type].sensor_model || null
+    }));
+}
+
 // Meshtastic reports a level over 100 for a node on external power or charging
 function isMainsLevel(level) {
     return level > 100;
@@ -838,13 +879,13 @@ class DetailsSidebar {
             co2: { title: 'CO₂', unit: ' ppm', color: '#22c55e', hasFeelsLike: false },
             pm2_5: { title: 'PM2.5', unit: ' µg/m³', color: '#ef4444', hasFeelsLike: false },
             pm10: { title: 'PM10', unit: ' µg/m³', color: '#f97316', hasFeelsLike: false },
-            pm1: { title: 'PM1', unit: ' µg/m³', color: '#8b5cf6', hasFeelsLike: false },
+            pm1_0: { title: 'PM1', unit: ' µg/m³', color: '#8b5cf6', hasFeelsLike: false },
             voc_index: { title: 'VOC', unit: '', color: '#06b6d4', hasFeelsLike: false },
             nox_index: { title: 'NOx', unit: '', color: '#64748b', hasFeelsLike: false }
         };
 
-        // Air quality metrics that can be switched between
-        this.aqMetrics = ['pm2_5', 'pm10', 'pm1', 'co2', 'voc_index', 'nox_index'];
+        // Opening on one of these shows the air quality panel, with its reading selector
+        this.aqMetrics = ['pm2_5', 'pm10', 'pm1_0', 'co2', 'voc_index', 'nox_index'];
         this.isAqMode = false;
         this.aqSourceType = null; // 'indoor' or 'outdoor'
 
@@ -885,6 +926,8 @@ class DetailsSidebar {
                 document.querySelectorAll('.details-time-pills .time-pill').forEach(p => p.classList.remove('active'));
                 e.target.classList.add('active');
                 this.currentTimeRange = e.target.dataset.range;
+                if (this.isAqMode && this.updateAqSelect()) return;  // switching reading redraws
+                this.renderContributingSensors();
                 this.loadChartData();
             });
         });
@@ -898,72 +941,43 @@ class DetailsSidebar {
 
     }
 
-    // Switch between air quality metrics
+    // Fill the selector with what the favourited sensors there have sent in this timeframe.
+    // Returns true if that meant switching to another reading.
+    updateAqSelect() {
+        const sensors = placeSensors(newDashboardLayout?.currentAggregates?.dashboardSensors || [], this.aqSourceType);
+        const readings = readingsWithin(sensors, this.getTimeRangeMs(this.currentTimeRange));
+        const select = document.getElementById('aqMetricSelect');
+        select.replaceChildren(...readings.map(r => new Option(r.label, r.type)));
+        const metric = readings.some(r => r.type === this.currentMetric) ? this.currentMetric : readings[0]?.type;
+        if (!metric) return false;
+        select.value = metric;
+        if (metric === this.currentMetric) return false;
+        this.switchAqMetric(metric);
+        return true;
+    }
+
+    // Switch the air quality panel to another reading
     switchAqMetric(newMetric) {
-        if (!this.aqMetrics.includes(newMetric)) return;
+        const dashboard = newDashboardLayout?.currentAggregates?.dashboardSensors || [];
+        const reading = listReadings(placeSensors(dashboard, this.aqSourceType)).find(r => r.type === newMetric);
+        // Readings with no styling of their own take their name and unit from the data
+        if (!this.metricConfig[newMetric]) {
+            const known = readingsWithin(placeSensors(dashboard, this.aqSourceType), this.getTimeRangeMs(this.currentTimeRange))
+                .find(r => r.type === newMetric);
+            this.metricConfig[newMetric] = { title: known.label.toUpperCase(), unit: ` ${known.unit}`, color: '#64748b', hasFeelsLike: false };
+        }
 
         this.currentMetric = newMetric;
         const config = this.metricConfig[newMetric];
 
-        // Update header
         document.getElementById('sidebarTitle').textContent = config.title;
-
-        // Update current value from aggregates - strict source type (no fallback)
-        const aggregates = newDashboardLayout?.currentAggregates;
-        const aggregateKey = newMetric === 'pm2_5' ? 'pm25' :
-                            newMetric === 'pm10' ? 'pm10' :
-                            newMetric === 'pm1' ? 'pm1' :
-                            newMetric === 'voc_index' ? 'voc' :
-                            newMetric === 'nox_index' ? 'nox' : newMetric;
-
-        // Only use data from the correct source type - no fallback to avoid mixing indoor/outdoor
-        const source = (this.aqSourceType === 'outdoor') ? aggregates?.outdoor : aggregates?.indoor;
-        const avg = source?.[aggregateKey]?.avg;
-
-        let currentValue = '--';
-        if (avg != null) {
-            currentValue = (newMetric === 'co2') ? Math.round(avg).toString() : avg.toFixed(1);
-        }
-
-        document.getElementById('sidebarCurrentValue').textContent = currentValue;
+        document.getElementById('sidebarCurrentValue').textContent = reading?.text ?? '--';
         document.getElementById('sidebarCurrentUnit').textContent = config.unit;
+        document.getElementById('sidebarFeelsLike').style.display = 'none';
 
-        // Update sensor data for the new metric
-        const aqMetricToKey = { 'pm2_5': 'pm25', 'pm10': 'pm10', 'pm1': 'pm1', 'co2': 'co2', 'voc_index': 'voc', 'nox_index': 'nox' };
-        const metricKey = aqMetricToKey[newMetric] || newMetric;
-
-        if (this.aqSourceType === 'outdoor') {
-            const outdoorSensors = aggregates?.outdoorSensors || {};
-            this.sensorData = Object.values(outdoorSensors)
-                .filter(s => s[metricKey] != null)
-                .map(s => ({
-                    id: s.deviceId,
-                    name: s.name,
-                    value: s[metricKey],
-                    isIndoor: false,
-                    boardModel: s.boardModel,
-                    sensorModel: s.sensorModels?.[metricKey]
-                }));
-        } else {
-            const rooms = aggregates?.rooms || {};
-            this.sensorData = [];
-            Object.values(rooms).forEach(room => {
-                const sensors = Object.values(room.sensors || {});
-                sensors.forEach(s => {
-                    if (s[metricKey] != null) {
-                        this.sensorData.push({
-                            id: s.deviceId,
-                            name: s.name,
-                            value: s[metricKey],
-                            isIndoor: true,
-                            boardModel: s.boardModel,
-                            sensorModel: s.sensorModels?.[metricKey]
-                        });
-                    }
-                });
-            });
-        }
-        this.avgValue = avg;
+        this.sensorData = metricSensors(dashboard, newMetric, this.aqSourceType);
+        this.avgValue = reading?.value ?? null;
+        this.swarmSensors = this.findSwarmPeers(newMetric);
 
         // Clear comparison stats (will reload)
         this.clearComparisonStats();
@@ -982,32 +996,7 @@ class DetailsSidebar {
         this.sensorData = data.sensors || [];
         this.avgValue = data.avg;
 
-        // Collect swarm sensors from app.sensors (other sensors in same H3 cell)
         this.swarmSensors = [];
-        if (this.sensorData.length > 0) {
-            // Get the first favorited sensor's swarm_sensors list
-            for (const s of this.sensorData) {
-                const fullSensor = window.app?.sensors?.find(fs => fs.deviceId === (s.id || s.deviceId));
-                if (fullSensor && fullSensor.swarm_sensors && fullSensor.swarm_sensors.length > 0) {
-                    // Filter to only include sensors not already in sensorData
-                    const sensorIds = this.sensorData.map(sd => sd.id || sd.deviceId);
-                    // For temp/humidity, only include outdoor sensors in swarm peers
-                    // For pressure, include all sensors (pressure is uniform regardless of building envelope)
-                    const requiresOutdoor = metric === 'temperature' || metric === 'humidity';
-
-                    this.swarmSensors = fullSensor.swarm_sensors
-                        .filter(ss => !sensorIds.includes(ss.deviceId))
-                        .filter(ss => !requiresOutdoor || ss.is_outdoor === true)
-                        .map(ss => ({
-                            ...ss,
-                            isSwarmPeer: true,
-                            value: ss.readings?.[metric]
-                        }))
-                        .filter(ss => ss.value != null);
-                    break;
-                }
-            }
-        }
 
         const config = this.metricConfig[metric];
 
@@ -1039,7 +1028,7 @@ class DetailsSidebar {
 
         if (this.isAqMode && aqSelect) {
             // Determine source type based on initial metric
-            this.aqSourceType = (metric === 'pm2_5' || metric === 'pm10' || metric === 'pm1') ? 'outdoor' : 'indoor';
+            this.aqSourceType = (metric === 'pm2_5' || metric === 'pm10' || metric === 'pm1_0') ? 'outdoor' : 'indoor';
             if (data.sourceType) this.aqSourceType = data.sourceType; // Allow override
 
             // Show selector and populate available options
@@ -1055,6 +1044,8 @@ class DetailsSidebar {
             aqSelect.style.display = 'none';
             this.aqSourceType = null;
         }
+
+        this.swarmSensors = this.findSwarmPeers(metric);
 
         // Clear comparison stats initially
         this.clearComparisonStats();
@@ -1075,6 +1066,27 @@ class DetailsSidebar {
 
         // Load chart data
         this.loadChartData();
+
+        if (this.isAqMode) this.updateAqSelect();
+    }
+
+    // Other people's sensors in the same H3 cell as a favourite, with their latest `metric`
+    findSwarmPeers(metric) {
+        // Peers report only weather readings, and outdoor weather says nothing about indoors
+        const requiresOutdoor = metric === 'temperature' || metric === 'humidity';
+        if (requiresOutdoor && this.aqSourceType === 'indoor') return [];
+
+        for (const s of this.sensorData) {
+            const fullSensor = newDashboardLayout?.currentAggregates?.dashboardSensors?.find(fs => fs.deviceId === s.id);
+            if (!fullSensor?.swarm_sensors?.length) continue;
+            const sensorIds = this.sensorData.map(sd => sd.id);
+            return fullSensor.swarm_sensors
+                .filter(ss => !sensorIds.includes(ss.deviceId))
+                .filter(ss => !requiresOutdoor || ss.is_outdoor === true)
+                .map(ss => ({ ...ss, isSwarmPeer: true, value: ss.readings?.[metric] }))
+                .filter(ss => ss.value != null);
+        }
+        return [];
     }
 
     async fetchCurrentValue() {
@@ -1138,7 +1150,8 @@ class DetailsSidebar {
         return temp;
     }
 
-    renderContributingSensors() {
+    async renderContributingSensors() {
+        const request = this.listRequest = (this.listRequest || 0) + 1;
         const container = document.getElementById('detailsContributingSensors');
         const list = document.getElementById('contributingSensorsList');
         const countEl = document.getElementById('contributingSensorsCount');
@@ -1168,20 +1181,41 @@ class DetailsSidebar {
 
         container.style.display = 'block';
         list.innerHTML = '';
-        countEl.textContent = this.sensorData.length;
+        let histories, peers;
+        try {
+            const type = this.currentMetric;
+            const range = this.currentTimeRange;
+            const [own, others] = await Promise.all([
+                contributingSensors(this.sensorData, sensor => sensor.id, type, range),
+                contributingSensors(this.swarmSensors || [], peer => peer.deviceId, type, range)
+            ]);
+            histories = own;
+            peers = others.map(entry => entry.sensor);
+        } catch (error) {
+            console.error('Error loading contributing sensors:', error);
+            if (request !== this.listRequest) return;
+            countEl.textContent = '';
+            list.textContent = 'History failed to load. Choose a timeframe to try again.';
+            return;
+        }
+        if (request !== this.listRequest) return;  // a newer selection owns the list
+
+        countEl.textContent = histories.length;
+        if (histories.length === 0) list.textContent = 'No sensors have this reading in the selected timeframe';
 
         const decimals = this.currentMetric === 'pressure' ? 2 : 1;
         const avg = this.avgValue || 0;
 
-        // Sort by value (highest first)
-        const sortedSensors = [...this.sensorData].sort((a, b) => b.value - a.value);
+        // Sort by value (highest first), sensors with no live reading last
+        const sortedSensors = histories.map(h => h.sensor)
+            .sort((a, b) => (b.value ?? -Infinity) - (a.value ?? -Infinity));
 
         // Generate colors for each sensor
         const sensorColors = this.generateSensorColors(sortedSensors.length);
 
         sortedSensors.forEach((sensor, index) => {
             const diff = sensor.value - avg;
-            const isAnomaly = this.currentMetric === 'pressure' && Math.abs(diff) > 3;
+            const isAnomaly = this.currentMetric === 'pressure' && sensor.value != null && Math.abs(diff) > 3;
             const sensorColor = sensorColors[index];
 
             const item = document.createElement('div');
@@ -1210,8 +1244,8 @@ class DetailsSidebar {
                         ${hwInfo ? `<span class="contributing-sensor-hw">${this.escapeHtml(hwInfo)}</span>` : ''}
                     </div>
                     <div class="contributing-sensor-value">
-                        <span class="contributing-sensor-reading" style="color: ${sensorColor}">${sensor.value.toFixed(decimals)}${config.unit}</span>
-                        <span class="contributing-sensor-diff ${diffClass}">${diffSign}${diff.toFixed(decimals)} from avg</span>
+                        <span class="contributing-sensor-reading" style="color: ${sensorColor}">${sensor.value == null ? 'No live reading' : sensor.value.toFixed(decimals) + config.unit}</span>
+                        ${sensor.value == null ? '' : `<span class="contributing-sensor-diff ${diffClass}">${diffSign}${diff.toFixed(decimals)} from avg</span>`}
                     </div>
                 </div>
                 <div class="contributing-sensor-chart">
@@ -1226,10 +1260,10 @@ class DetailsSidebar {
         });
 
         // Add swarm sensors section if we have any
-        if (this.swarmSensors && this.swarmSensors.length > 0) {
+        if (peers.length > 0) {
             // Separate fresh and stale peers
-            const freshPeers = this.swarmSensors.filter(s => s.is_fresh !== false);
-            const stalePeers = this.swarmSensors.filter(s => s.is_fresh === false);
+            const freshPeers = peers.filter(s => s.is_fresh !== false);
+            const stalePeers = peers.filter(s => s.is_fresh === false);
 
             // Add separator and swarm section header
             const swarmHeader = document.createElement('div');
@@ -1245,7 +1279,7 @@ class DetailsSidebar {
             list.appendChild(swarmHeader);
 
             // Sort swarm sensors: fresh first, then by value
-            const sortedSwarmSensors = [...this.swarmSensors].sort((a, b) => {
+            const sortedSwarmSensors = [...peers].sort((a, b) => {
                 // Fresh sensors first
                 if (a.is_fresh !== false && b.is_fresh === false) return -1;
                 if (a.is_fresh === false && b.is_fresh !== false) return 1;
@@ -1306,7 +1340,7 @@ class DetailsSidebar {
             max: now,
             range: this.currentTimeRange
         };
-        this.fetchAndRenderSensorCharts(sortedSensors, config, timeBounds);
+        this.renderSensorCharts(histories, config, timeBounds);
     }
 
     generateSensorColors(count) {
@@ -1329,43 +1363,13 @@ class DetailsSidebar {
         return colors;
     }
 
-    async fetchAndRenderSensorCharts(sensors, config, timeBounds) {
+    renderSensorCharts(histories, config, timeBounds) {
         const comparisonSection = document.getElementById('contributingSensorsComparison');
         const legendContainer = document.getElementById('comparisonChartLegend');
+        const sensorHistories = histories.map(({ sensor, historyData }) => ({ sensor, data: historyData }));
 
-        // Fetch historical data for each sensor
-        const sensorHistories = [];
-        const decimals = this.currentMetric === 'pressure' ? 2 : 1;
-
-        for (const sensor of sensors) {
-            try {
-                const response = await fetch(`/api/history?device_id=${sensor.id}&reading_type=${this.currentMetric}&range=${this.currentTimeRange}`);
-                if (response.ok) {
-                    const result = await response.json();
-                    const historyData = result.historyData || result.data || [];
-                    if (historyData.length > 0) {
-                        sensorHistories.push({
-                            sensor,
-                            data: historyData
-                        });
-
-                        // Get the most recent value from history
-                        const latestValue = historyData[historyData.length - 1].value;
-
-                        // Update the displayed value to show fresh data
-                        const valueEl = document.querySelector(`#${sensor.canvasId}`)?.closest('.contributing-sensor-item')?.querySelector('.contributing-sensor-reading');
-                        if (valueEl) {
-                            valueEl.textContent = `${latestValue.toFixed(decimals)}${config.unit}`;
-                        }
-
-                        // Render individual sparkline with consistent time bounds
-                        this.renderSensorSparkline(sensor.canvasId, historyData, sensor.color, timeBounds);
-                    }
-                }
-            } catch (error) {
-                console.error(`Failed to fetch history for sensor ${sensor.id}:`, error);
-            }
-        }
+        sensorHistories.forEach(({ sensor, data }) =>
+            this.renderSensorSparkline(sensor.canvasId, data, sensor.color, timeBounds));
 
         // Render comparison chart if we have data from multiple sensors
         if (sensorHistories.length >= 1 && comparisonSection) {
@@ -1765,22 +1769,16 @@ class DetailsSidebar {
     }
 
     async fetchComparisonData() {
-        if (!this.deviceIds || this.deviceIds.length === 0) return;
+        const ids = this.isAqMode ? this.sensorData.map(s => s.id) : this.deviceIds;
+        if (!ids || ids.length === 0) return;
 
         try {
-            const response = await fetch(`/api/comparison?devices=${this.deviceIds.join(',')}`);
+            const response = await fetch(`/api/comparison?devices=${ids.join(',')}`);
             if (!response.ok) return;
 
             const comparison = await response.json();
 
-            // Map frontend metric names to database names
-            const metricToDbKey = {
-                'pm1': 'pm1_0',
-                'nox_index': 'nox_index',
-                'voc_index': 'voc_index'
-            };
-            const dbKey = metricToDbKey[this.currentMetric] || this.currentMetric;
-            const data = comparison[dbKey] || comparison[this.currentMetric];
+            const data = comparison[this.currentMetric];
 
             if (data) {
                 const config = this.metricConfig[this.currentMetric];
@@ -1886,10 +1884,7 @@ class DetailsSidebar {
         const canvas = document.getElementById('sidebarChart');
         if (!canvas) return;
 
-        // Destroy existing chart
-        if (this.chart) {
-            this.chart.destroy();
-        }
+        const request = this.chartRequest = (this.chartRequest || 0) + 1;
 
         // Update period range label
         const rangeLabels = {
@@ -1905,6 +1900,7 @@ class DetailsSidebar {
         try {
             // Fetch historical data for the sidebar chart
             const data = await this.fetchHistoricalData();
+            if (request !== this.chartRequest) return;  // a newer selection owns the chart
 
             // Update period statistics (filter out nulls for stats)
             const validValues = data.values.filter(v => v !== null);
@@ -1938,6 +1934,11 @@ class DetailsSidebar {
 
             // For "all" range, let Chart.js auto-determine bounds from data
             const useExplicitBounds = this.currentTimeRange !== 'all';
+
+            // Destroyed only now: an overlapping request may have drawn one while this one waited
+            if (this.chart) {
+                this.chart.destroy();
+            }
 
             this.chart = new Chart(canvas, {
                 type: 'line',
@@ -2476,10 +2477,7 @@ class RoomDetailsSidebar {
     }
 
     chartReadings(room) {
-        const since = Date.now() - this.getTimeRangeMs(this.currentTimeRange);
-        // Battery level is graphed beside each sensor instead
-        return listReadings(Object.values(room.sensors || {}), reading => Date.parse(reading.timestamp) >= since)
-            .filter(r => r.type !== 'battery_level');
+        return readingsWithin(Object.values(room.sensors || {}), this.getTimeRangeMs(this.currentTimeRange));
     }
 
     updateMetricSelector(room) {
@@ -2498,16 +2496,10 @@ class RoomDetailsSidebar {
         const metric = this.currentMetric;
 
         try {
-            // Fetch history for all sensors in parallel
-            const history = await Promise.all((metric ? sensors : []).map(async (sensor) => {
-                const response = await fetch(`/api/history?device_id=${encodeURIComponent(sensor.deviceId)}&reading_type=${encodeURIComponent(metric)}&range=${this.currentTimeRange}`);
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                return { sensor, historyData: (await response.json()).historyData || [] };
-            }));
+            const contributing = await contributingSensors(metric ? sensors : [], sensor => sensor.deviceId,
+                metric, this.currentTimeRange);
             if (request !== this.chartRequest) return;  // a newer selection owns the panel
 
-            // A sensor contributes if it has this reading type within the selected timeframe
-            const contributing = history.filter(entry => entry.historyData.length > 0);
             this.renderChart(contributing);
             this.showDeviceInfo(contributing.map(entry => entry.sensor));
         } catch (error) {
@@ -3789,10 +3781,6 @@ class NewDashboardLayout {
                     const outdoorMetrics = ['temperature', 'humidity', 'pm2_5'];
                     const deviceIdsToUse = outdoorMetrics.includes(metric) ? this.outdoorDeviceIds : this.deviceIds;
 
-                    // Map metric names to aggregate keys (pm2_5 -> pm25, co2 -> co2)
-                    const aggregateKeyMap = { 'pm2_5': 'pm25', 'co2': 'co2' };
-                    const aggregateKey = aggregateKeyMap[metric] || metric;
-
                     if (metric === 'temperature') {
                         currentValue = document.getElementById('tempCardValue')?.textContent || '--';
                     } else if (metric === 'humidity') {
@@ -3809,61 +3797,16 @@ class NewDashboardLayout {
                         currentValue = co2Avg != null ? Math.round(co2Avg).toString() : '--';
                     }
 
-                    // Get contributing sensors data from stored aggregates
-                    let sensorData = [];
-                    let avgValue = null;
+                    // Air quality cards take indoor or outdoor from which card was clicked
                     let sourceType = null;
-
-                    // Air quality metrics: get sensors from outdoorSensors/rooms based on which card was clicked
-                    const aqMetrics = ['pm2_5', 'pm10', 'pm1', 'co2', 'voc_index', 'nox_index'];
-                    const aqMetricToKey = { 'pm2_5': 'pm25', 'pm10': 'pm10', 'pm1': 'pm1', 'co2': 'co2', 'voc_index': 'voc', 'nox_index': 'nox' };
-
-                    if (aqMetrics.includes(metric)) {
-                        const metricKey = aqMetricToKey[metric] || metric;
-                        // Determine source type by which card was clicked, not by metric type
+                    if (['pm2_5', 'co2'].includes(metric)) {
                         const isOutdoorCard = card.id === 'outdoorAirCard' || card.closest('#outdoorSection') !== null;
                         sourceType = isOutdoorCard ? 'outdoor' : 'indoor';
-
-                        if (isOutdoorCard) {
-                            // Get outdoor sensors that have this metric
-                            const outdoorSensors = this.currentAggregates?.outdoorSensors || {};
-                            sensorData = Object.values(outdoorSensors)
-                                .filter(s => s[metricKey] != null)
-                                .map(s => ({
-                                    id: s.deviceId,
-                                    name: s.name,
-                                    value: s[metricKey],
-                                    isIndoor: false,
-                                    boardModel: s.boardModel,
-                                    sensorModel: s.sensorModels?.[metricKey]
-                                }));
-                            avgValue = this.currentAggregates?.outdoor?.[metricKey]?.avg;
-                        } else {
-                            // Get indoor sensors (from rooms) that have this metric
-                            const rooms = this.currentAggregates?.rooms || {};
-                            sensorData = [];
-                            Object.values(rooms).forEach(room => {
-                                const sensors = Object.values(room.sensors || {});
-                                sensors.forEach(s => {
-                                    if (s[metricKey] != null) {
-                                        sensorData.push({
-                                            id: s.deviceId,
-                                            name: s.name,
-                                            value: s[metricKey],
-                                            isIndoor: true,
-                                            boardModel: s.boardModel,
-                                            sensorModel: s.sensorModels?.[metricKey]
-                                        });
-                                    }
-                                });
-                            });
-                            avgValue = this.currentAggregates?.indoor?.[metricKey]?.avg;
-                        }
-                    } else {
-                        // Non-AQ metrics
-                        sensorData = this.currentAggregates?.[aggregateKey]?.sensors || [];
-                        avgValue = this.currentAggregates?.[aggregateKey]?.avg;
                     }
+                    const key = metric === 'pm2_5' ? 'pm25' : metric;
+                    const section = sourceType ? this.currentAggregates?.[sourceType] : this.currentAggregates;
+                    const avgValue = section?.[key]?.avg;
+                    const sensorData = metricSensors(this.currentAggregates?.dashboardSensors || [], metric, sourceType);
 
                     detailsSidebar.open(metric, currentValue, {
                         deviceIds: deviceIdsToUse,
@@ -3887,6 +3830,7 @@ class NewDashboardLayout {
                 e.target.classList.add('active');
                 this.currentTimeRange = range;
                 this.updateSparklines();
+                if (this.currentAggregates) this.updateAirQualityCards(this.currentAggregates);
             });
         });
 
@@ -5664,6 +5608,15 @@ class NewDashboardLayout {
         return values.join('') || '<span class="value">No readings</span>';
     }
 
+    // How many of an area's sensors sent a card reading within the selected timeframe
+    sensorCountBadge(sensors) {
+        const since = Date.now() - this.getTimeRangeMs(this.currentTimeRange);
+        const count = Object.values(sensors).filter(sensor =>
+            listReadings([sensor], reading => Date.parse(reading.timestamp) >= since).some(r => !r.style.device)
+        ).length;
+        return count > 1 ? `<span class="sensor-count-badge">${count} sensors</span>` : '';
+    }
+
     renderRoomCards(rooms) {
         const container = document.getElementById('indoorRoomsContainer');
         if (!container) return;
@@ -5748,10 +5701,6 @@ class NewDashboardLayout {
             const roomType = room.roomType || 'unknown';
             const roomTypeIcon = this.roomTypeIcons[roomType] || this.roomTypeIcons['unknown'];
 
-            // Count contributing sensors
-            const sensorCount = room.sensors ? Object.keys(room.sensors).length : 1;
-            const sensorBadge = sensorCount > 1 ? `<span class="sensor-count-badge">${sensorCount} sensors</span>` : '';
-
             // Format last seen time for non-fresh sensors
             let lastSeenText = '';
             if (!hasFreshData && room.lastSeenTimestamp) {
@@ -5776,7 +5725,7 @@ class NewDashboardLayout {
                 <div class="room-card-header">
                     <span class="room-type-icon-wrapper">${roomTypeIcon}</span>
                     <span class="room-card-name" title="${this.escapeHtml(roomName)}">${this.escapeHtml(extractRoomDisplayName(roomName))}</span>
-                    ${sensorBadge}
+                    ${this.sensorCountBadge(room.sensors)}
                     <span class="room-card-status ${insight.class}"></span>
                 </div>
                 <div class="room-card-row">${this.readingValuesHtml(room.sensors)}</div>
@@ -5877,10 +5826,6 @@ class NewDashboardLayout {
             const areaType = area.areaType || 'unknown';
             const areaTypeIcon = this.areaTypeIcons[areaType] || this.areaTypeIcons['unknown'];
 
-            // Count contributing sensors
-            const sensorCount = area.sensors ? Object.keys(area.sensors).length : 1;
-            const sensorBadge = sensorCount > 1 ? `<span class="sensor-count-badge">${sensorCount} sensors</span>` : '';
-
             // Build area card HTML
             const card = document.createElement('div');
             card.className = `outdoor-sensor-card ${insight.class}`;
@@ -5914,7 +5859,7 @@ class NewDashboardLayout {
                 <div class="sensor-header">
                     <span class="room-type-icon-wrapper">${areaTypeIcon}</span>
                     <span class="sensor-name" title="${this.escapeHtml(areaName)}">${this.escapeHtml(extractRoomDisplayName(areaName))}</span>
-                    ${sensorBadge}
+                    ${this.sensorCountBadge(area.sensors)}
                     <span class="sensor-status ${insight.class}"></span>
                 </div>
                 <div class="sensor-values">${this.readingValuesHtml(area.sensors)}</div>
@@ -13282,6 +13227,7 @@ class Respiro {
         const isReadingFresh = (reading, dataSource) => isLive(reading, dataSource, now);
 
         const aggregates = {
+            dashboardSensors: sensors,
             temperature: { values: [], avg: null, high: null, low: null, min: null, max: null, count: 0 },
             humidity: { values: [], avg: null, high: null, low: null, count: 0 },
             pressure: { values: [], avg: null, high: null, low: null, count: 0, trend: null },
@@ -13662,47 +13608,16 @@ class Respiro {
             const sensorDataSource = sensor.data_source;
             if (readings.temperature?.value != null && isOutdoor && isReadingFresh(readings.temperature, sensorDataSource)) {
                 aggregates.temperature.values.push(readings.temperature.value);
-                // Store individual sensor data for sidebar
-                if (!aggregates.temperature.sensors) aggregates.temperature.sensors = [];
-                aggregates.temperature.sensors.push({
-                    id: sensor.deviceId,
-                    name: sensor.name || sensor.deviceId,
-                    value: readings.temperature.value,
-                    timestamp: readings.temperature.timestamp,
-                    boardModel: sensor.board_model || null,
-                    sensorModel: readings.temperature.sensor_model || null
-                });
             }
 
             // Humidity (outdoor sensors only)
             if (readings.humidity?.value != null && isOutdoor && isReadingFresh(readings.humidity, sensorDataSource)) {
                 aggregates.humidity.values.push(readings.humidity.value);
-                // Store individual sensor data for sidebar
-                if (!aggregates.humidity.sensors) aggregates.humidity.sensors = [];
-                aggregates.humidity.sensors.push({
-                    id: sensor.deviceId,
-                    name: sensor.name || sensor.deviceId,
-                    value: readings.humidity.value,
-                    timestamp: readings.humidity.timestamp,
-                    boardModel: sensor.board_model || null,
-                    sensorModel: readings.humidity.sensor_model || null
-                });
             }
 
             // Pressure - now collect from ALL sensors (indoor + outdoor) for better average
             if (readings.pressure?.value != null && isReadingFresh(readings.pressure, sensorDataSource)) {
                 aggregates.pressure.values.push(readings.pressure.value);
-                // Store individual sensor data for debugging
-                if (!aggregates.pressure.sensors) aggregates.pressure.sensors = [];
-                aggregates.pressure.sensors.push({
-                    id: sensor.deviceId,
-                    name: sensor.name || sensor.deviceId,
-                    value: readings.pressure.value,
-                    isIndoor: isIndoor,
-                    timestamp: readings.pressure.timestamp,
-                    boardModel: sensor.board_model || null,
-                    sensorModel: readings.pressure.sensor_model || null
-                });
                 // Collect pressure trend from first sensor that has one
                 if (!aggregates.pressure.trend && readings.pressure.trend) {
                     aggregates.pressure.trend = readings.pressure.trend;
