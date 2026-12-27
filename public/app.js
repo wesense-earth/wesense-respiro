@@ -9452,6 +9452,15 @@ class Respiro {
 
         this.map.addLayer(this.markerCluster);
 
+        const sidebarToggle = document.getElementById('sidebarToggle');
+        sidebarToggle.addEventListener('click', () => {
+            const hidden = document.getElementById('container').classList.toggle('sidebar-hidden');
+            sidebarToggle.setAttribute('aria-expanded', !hidden);
+            sidebarToggle.title = hidden ? 'Show sidebar' : 'Hide sidebar';
+            sidebarToggle.setAttribute('aria-label', sidebarToggle.title);
+            this.map.invalidateSize();
+        });
+
         // Sensors are redrawn around the view only once it is most of a world away from them. Never jump
         // the view back instead (worldCopyJump): that reloads every tile and blanks the map
         this.worldOffset = 0;
