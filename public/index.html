@@ -742,7 +742,7 @@
 
         body.dark-mode .info-window-title {
             color: #E8E4DD;
-            border-bottom-color: #444;
+            border-bottom-color: #3D3D38;
         }
 
         body.dark-mode .info-window-content {
@@ -754,7 +754,7 @@
         }
 
         body.dark-mode .info-window-content strong {
-            color: #f0f0f0;
+            color: #FAFAF5;
         }
 
         body.dark-mode .leaflet-popup-close-button {
@@ -769,7 +769,7 @@
         body.dark-mode .leaflet-tooltip {
             background-color: #3D3D38;
             color: #E8E4DD;
-            border: 1px solid #444;
+            border: 1px solid #3D3D38;
         }
 
         body.dark-mode .leaflet-tooltip-top:before,
@@ -786,7 +786,7 @@
         .region-tooltip {
             background-color: rgba(61, 61, 56, 0.95);
             color: #E8E4DD;
-            border: 1px solid #555;
+            border: 1px solid #3D3D38;
             border-radius: 6px;
             padding: 8px 12px;
             font-size: 13px;
@@ -808,6 +808,36 @@
         body.dark-mode #map.street-layer .leaflet-tooltip {
             filter: invert(0.9) hue-rotate(180deg) brightness(1.1);
         }
+
+        /* Brand type for popups, tooltips and the panels a click opens: DM Sans headings,
+           Inter body, JetBrains Mono for figures */
+        .leaflet-container .leaflet-popup-content, .leaflet-container .leaflet-tooltip,
+        .details-sidebar, .room-details-sidebar, .details-sidebar button, .details-sidebar select,
+        .room-details-sidebar button, .room-details-sidebar select {
+            font-family: 'Inter', system-ui, sans-serif;
+        }
+        .info-window-title, .region-popup-title, .region-tooltip-content strong,
+        .details-sidebar h2, .details-sidebar h3, .room-details-sidebar h2, .room-details-sidebar h3,
+        .contributing-sensors-header, .contributing-sensors-title {
+            font-family: 'DM Sans', system-ui, sans-serif;
+            font-weight: 700;
+        }
+        .region-popup td:last-child, .popup-value, .room-metric-card .metric-value,
+        .contributing-sensor-reading, .contributing-sensor-metrics, .contributing-sensor-id,
+        #sidebarCurrentValue, .region-tooltip-content div {
+            font-family: 'JetBrains Mono', ui-monospace, monospace;
+        }
+        .leaflet-popup-content-wrapper { background: #FAFAF5; color: #1A1A18; border-radius: 8px; }
+        .leaflet-popup-tip { background: #FAFAF5; }
+        .info-window { padding: 12px 14px; }
+        .info-window-title { color: #2D6A4F; padding-right: 16px; }
+        .region-popup { padding: 12px 14px; }
+        .region-popup-title { color: #2D6A4F; font-size: 15px; }
+        .region-popup td + td { padding-left: 10px; white-space: nowrap; }
+        .region-popup hr { margin: 8px 0; border: none; border-top: 1px solid #C7C1B7; }
+        body.dark-mode .leaflet-popup-content, body.dark-mode .details-sidebar { --text-muted: #C7C1B7; }
+        body.dark-mode .info-window-title, body.dark-mode .region-popup-title { color: #52B788; }
+        body.dark-mode .region-popup hr { border-top-color: #8D8478; }
 
         /* Dark mode styles for geocoder search control - JS will handle detailed styling */
         body.dark-mode .leaflet-control-geocoder-alternatives {
@@ -6702,11 +6732,11 @@
         }
 
         .details-stat-delta.positive {
-            color: #22c55e;
+            color: #52B788;
         }
 
         .details-stat-delta.negative {
-            color: #ef4444;
+            color: #B33A3A;
         }
 
         .details-stat-delta.neutral {
@@ -6826,33 +6856,33 @@
             padding: 12px 16px;
             border-radius: 8px;
             margin-bottom: 16px;
-            background: rgba(34, 197, 94, 0.1);
-            border: 1px solid rgba(34, 197, 94, 0.3);
+            background: rgba(82, 183, 136, 0.1);
+            border: 1px solid rgba(82, 183, 136, 0.3);
         }
 
         .room-insight-banner.good {
-            background: rgba(34, 197, 94, 0.1);
-            border-color: rgba(34, 197, 94, 0.3);
+            background: rgba(82, 183, 136, 0.1);
+            border-color: rgba(82, 183, 136, 0.3);
         }
 
         .room-insight-banner.moderate {
-            background: rgba(245, 158, 11, 0.1);
-            border-color: rgba(245, 158, 11, 0.3);
+            background: rgba(212, 160, 23, 0.1);
+            border-color: rgba(212, 160, 23, 0.3);
         }
 
         .room-insight-banner.warning {
-            background: rgba(249, 115, 22, 0.1);
-            border-color: rgba(249, 115, 22, 0.3);
+            background: rgba(212, 160, 23, 0.1);
+            border-color: rgba(212, 160, 23, 0.3);
         }
 
         .room-insight-banner.critical {
-            background: rgba(239, 68, 68, 0.15);
-            border-color: rgba(239, 68, 68, 0.4);
+            background: rgba(179, 58, 58, 0.15);
+            border-color: rgba(179, 58, 58, 0.4);
         }
 
         .room-insight-banner.info {
-            background: rgba(59, 130, 246, 0.1);
-            border-color: rgba(59, 130, 246, 0.3);
+            background: rgba(61, 122, 122, 0.1);
+            border-color: rgba(61, 122, 122, 0.3);
         }
 
         .room-insight-icon {
@@ -6904,9 +6934,9 @@
             color: var(--text-muted);
         }
 
-        .room-metric-card .metric-status.good { color: #22c55e; }
-        .room-metric-card .metric-status.moderate { color: #f59e0b; }
-        .room-metric-card .metric-status.poor { color: #ef4444; }
+        .room-metric-card .metric-status.good { color: #52B788; }
+        .room-metric-card .metric-status.moderate { color: #D4A017; }
+        .room-metric-card .metric-status.poor { color: #B33A3A; }
 
         .room-metric-select,
         .aq-metric-select {
@@ -7031,7 +7061,7 @@
             background: var(--bg-secondary);
             border-radius: 8px;
             padding: 10px 12px;
-            border-left: 3px solid #3b82f6;
+            border-left: 3px solid #3D7A7A;
         }
 
         .contributing-sensor-header {
@@ -7170,19 +7200,19 @@
         }
 
         .insight-item.info {
-            border-left-color: #3b82f6;
+            border-left-color: #3D7A7A;
         }
 
         .insight-item.warning {
-            border-left-color: #f59e0b;
+            border-left-color: #D4A017;
         }
 
         .insight-item.alert {
-            border-left-color: #ef4444;
+            border-left-color: #B33A3A;
         }
 
         .insight-item.success {
-            border-left-color: #22c55e;
+            border-left-color: #52B788;
         }
 
         .insight-icon {
@@ -7263,7 +7293,7 @@
         }
 
         .contributing-sensor-item.anomaly {
-            border-left-color: #f59e0b;
+            border-left-color: #D4A017;
         }
 
         .contributing-sensor-row {
@@ -7330,11 +7360,11 @@
         }
 
         .contributing-sensor-diff.positive {
-            color: #22c55e;
+            color: #52B788;
         }
 
         .contributing-sensor-diff.negative {
-            color: #ef4444;
+            color: #B33A3A;
         }
 
         .contributing-sensor-chart {
@@ -7367,7 +7397,7 @@
 
         .swarm-sensors-title {
             font-weight: 600;
-            color: #fbbf24;
+            color: #D4A017;
         }
 
         .swarm-sensors-count {
@@ -7383,7 +7413,7 @@
 
         .contributing-sensor-item.swarm-peer {
             opacity: 0.85;
-            background: rgba(251, 191, 36, 0.05);
+            background: rgba(212, 160, 23, 0.05);
         }
 
         .contributing-sensor-item.swarm-peer .swarm-peer-icon {
@@ -7392,34 +7422,34 @@
         }
 
         .contributing-sensor-item.swarm-peer.outlier {
-            background: rgba(239, 68, 68, 0.08);
-            border-left-color: #ef4444;
+            background: rgba(179, 58, 58, 0.08);
+            border-left-color: #B33A3A;
         }
 
         .contributing-sensor-item.swarm-peer .outlier-badge {
             font-size: 10px;
-            color: #ef4444;
+            color: #B33A3A;
             padding: 1px 6px;
-            background: rgba(239, 68, 68, 0.1);
+            background: rgba(179, 58, 58, 0.1);
             border-radius: 4px;
         }
 
         /* Stale peer styling */
         .contributing-sensor-item.swarm-peer.stale {
             opacity: 0.6;
-            background: rgba(100, 116, 139, 0.05);
+            background: rgba(141, 132, 120, 0.05);
         }
 
         .contributing-sensor-item.swarm-peer .stale-badge {
             font-size: 10px;
-            color: #64748b;
+            color: #8D8478;
             padding: 1px 6px;
-            background: rgba(100, 116, 139, 0.1);
+            background: rgba(141, 132, 120, 0.1);
             border-radius: 4px;
         }
 
         .contributing-sensor-item .stale-text {
-            color: #64748b !important;
+            color: #8D8478 !important;
         }
 
         /* Comparison Chart Section */
@@ -7898,17 +7928,17 @@
         }
 
         .comparison-badge.positive {
-            background: rgba(34, 197, 94, 0.15);
-            color: #22c55e;
+            background: rgba(82, 183, 136, 0.15);
+            color: #52B788;
         }
 
         .comparison-badge.negative {
-            background: rgba(239, 68, 68, 0.15);
-            color: #ef4444;
+            background: rgba(179, 58, 58, 0.15);
+            color: #B33A3A;
         }
 
         .comparison-badge.neutral {
-            background: rgba(100, 116, 139, 0.15);
+            background: rgba(141, 132, 120, 0.15);
             color: var(--text-muted);
         }
 
