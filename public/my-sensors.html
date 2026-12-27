@@ -9,14 +9,20 @@
 <script>if (localStorage.getItem('darkMode') === 'true') document.documentElement.classList.add('dark-mode');</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@600;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="my-sensors.css">
 </head>
 <body>
-<header>
-  <a class="brand" href="https://wesense.earth/"><img src="/logos/logo-mark.png" alt=""><b>WeSense</b><span>.earth</span></a>
-  <a href="/">&larr; Dashboard</a>
-</header>
+<!-- The four views, as on the flasher page, so the way back is the way in. -->
+<nav>
+  <a class="brand" href="https://wesense.earth/" title="WeSense.earth home"><img src="/logos/logo-mark.png" alt="">WeSense</a>
+  <div class="tabs">
+    <a href="/#dashboard" aria-current="true">Dashboard</a>
+    <a href="/#map">Map</a>
+    <a href="/#stats">Stats</a>
+    <a href="/#visualisations">Visualisations</a>
+  </div>
+</nav>
 <main>
   <h1>My sensors</h1>
   <p>Send commands to the sensors you own. Your owner key is sent to this server to sign in to the message broker for

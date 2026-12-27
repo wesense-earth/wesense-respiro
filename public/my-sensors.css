@@ -1,13 +1,13 @@
-/* Colours, type and corners from the WeSense brand guide; dark mode follows the map's setting. */
+/* The flasher page's colours, bar and buttons (WeSense brand guide); dark mode follows the map's setting. */
 :root {
   color-scheme: light;
-  --bg: #FAFAF5; --surface: #FFFFFF; --text: #1A1A18; --muted: #3D3D38; --border: #C7C1B7;
-  --accent: #2D6A4F; --accent-strong: #1B4332; --on-accent: #FAFAF5; --tint: #E8F5EE; --error: #B33A3A;
+  --bg: #FAFAF5; --surface: #E8E4DD; --text: #1A1A18; --muted: #3D3D38; --border: #C7C1B7;
+  --accent: #2D6A4F; --accent-strong: #1B4332; --on-accent: #FAFAF5; --tint: rgba(45, 106, 79, .08); --error: #B33A3A;
 }
 html.dark-mode {
   color-scheme: dark;
   --bg: #1A1A18; --surface: #3D3D38; --text: #E8E4DD; --muted: #C7C1B7; --border: #3D3D38;
-  --accent: #52B788; --accent-strong: #B7E4C7; --on-accent: #1A1A18; --tint: #1B4332; --error: #F2CC8F;
+  --accent: #52B788; --accent-strong: #B7E4C7; --on-accent: #1A1A18; --tint: rgba(82, 183, 136, .12); --error: #F2CC8F;
 }
 body { font: 16px/1.6 Inter, system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--text); }
 h1, h2, h3 { font-family: 'DM Sans', system-ui, sans-serif; font-weight: 700; line-height: 1.25; }
@@ -15,18 +15,21 @@ h1 { font-size: 2rem; margin: 1.5rem 0 .5rem; }
 h2 { font-size: 1.5rem; }
 h3 { font-size: 1.25rem; margin: 0; }
 a { color: var(--accent); }
-header { display: flex; justify-content: space-between; align-items: center; padding: .75rem 1rem; border-bottom: 1px solid var(--border); }
-.brand { display: flex; align-items: center; text-decoration: none; }
-.brand img { height: 32px; margin-right: .5rem; }
-.brand b { font-family: 'DM Sans', system-ui, sans-serif; }
-.brand span { color: #8D8478; }
+nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 32px; min-height: 64px; box-sizing: border-box; padding: .5rem 1.5rem; border-bottom: 1px solid var(--border); }
+nav a { font: 600 14px 'DM Sans', system-ui, sans-serif; text-decoration: none; color: var(--accent); }
+.brand { display: flex; align-items: center; gap: 10px; font-size: 18px; font-weight: 700; }
+.brand img { width: 32px; height: 32px; }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.tabs a { display: flex; align-items: center; height: 32px; padding: 0 14px; border-radius: 4px; background: var(--tint); }
+.tabs a:hover, .tabs a[aria-current] { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 main { max-width: 40rem; margin: auto; padding: 0 1rem 3rem; }
 label { display: block; margin: .75rem 0; font-weight: 500; }
-label input:not([type=checkbox]) { display: block; box-sizing: border-box; width: 100%; padding: .5rem; font: inherit; font-weight: 400; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 4px; }
+label input:not([type=checkbox]) { display: block; box-sizing: border-box; width: 100%; padding: .4rem; font: inherit; font-weight: 400; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 4px; }
 label.inline { font-size: .875rem; font-weight: 400; }
 input { accent-color: var(--accent); }
 button { font: inherit; font-weight: 500; padding: .5rem 1rem; cursor: pointer; border: 1px solid var(--accent); border-radius: 4px; background: var(--accent); color: var(--on-accent); }
 button:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
+button:disabled { opacity: .6; cursor: default; }
 button.quiet, article button { background: transparent; color: var(--accent); }
 button.quiet:hover, article button:hover { background: var(--tint); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
