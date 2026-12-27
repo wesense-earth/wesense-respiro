@@ -124,6 +124,16 @@ function metricSensors(sensors, type, source) {
     }));
 }
 
+// Sensor names, notes, units and links come from anyone on the network: escape them before they
+// go into markup, as text or inside a quoted attribute
+function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+}
+
+function isWebLink(url) {
+    return /^https?:\/\//i.test(url || '');
+}
+
 // Meshtastic reports a level over 100 for a node on external power or charging
 function isMainsLevel(level) {
     return level > 100;
@@ -1238,13 +1248,13 @@ class DetailsSidebar {
                     <div class="contributing-sensor-info">
                         <span class="contributing-sensor-name">
                             <span class="favorited-sensor-icon">⭐</span>
-                            ${this.escapeHtml(sensor.name)}
+                            ${escapeHtml(sensor.name)}
                         </span>
                         <span class="contributing-sensor-type">${sensor.isIndoor ? 'Indoor' : 'Outdoor'}</span>
-                        ${hwInfo ? `<span class="contributing-sensor-hw">${this.escapeHtml(hwInfo)}</span>` : ''}
+                        ${hwInfo ? `<span class="contributing-sensor-hw">${escapeHtml(hwInfo)}</span>` : ''}
                     </div>
                     <div class="contributing-sensor-value">
-                        <span class="contributing-sensor-reading" style="color: ${sensorColor}">${sensor.value == null ? 'No live reading' : sensor.value.toFixed(decimals) + this.escapeHtml(config.unit)}</span>
+                        <span class="contributing-sensor-reading" style="color: ${sensorColor}">${sensor.value == null ? 'No live reading' : sensor.value.toFixed(decimals) + escapeHtml(config.unit)}</span>
                         ${sensor.value == null ? '' : `<span class="contributing-sensor-diff ${diffClass}">${diffSign}${diff.toFixed(decimals)} from avg</span>`}
                     </div>
                 </div>
@@ -1314,13 +1324,13 @@ class DetailsSidebar {
                         <div class="contributing-sensor-info">
                             <span class="contributing-sensor-name${isStale ? ' stale-text' : ''}">
                                 <span class="swarm-peer-icon">${isStale ? '💤' : '🐝'}</span>
-                                ${this.escapeHtml(sensor.name || sensor.deviceId)}
+                                ${escapeHtml(sensor.name || sensor.deviceId)}
                             </span>
                             ${isOutlier ? '<span class="contributing-sensor-type outlier-badge">⚠️ Outlier</span>' : ''}
                             ${staleInfo}
                         </div>
                         <div class="contributing-sensor-value">
-                            <span class="contributing-sensor-reading${isStale ? ' stale-text' : ''}" style="color: ${isStale ? '#64748b' : sensorColor}">${sensor.value?.toFixed(decimals) ?? '--'}${this.escapeHtml(config.unit)}</span>
+                            <span class="contributing-sensor-reading${isStale ? ' stale-text' : ''}" style="color: ${isStale ? '#64748b' : sensorColor}">${sensor.value?.toFixed(decimals) ?? '--'}${escapeHtml(config.unit)}</span>
                             ${!isStale ? `<span class="contributing-sensor-diff ${diffClass}">${diffSign}${diff.toFixed(decimals)} from avg</span>` : ''}
                         </div>
                     </div>
@@ -1381,7 +1391,7 @@ class DetailsSidebar {
                 legendContainer.innerHTML = sensorHistories.map(sh => `
                     <div class="comparison-legend-item">
                         <span class="comparison-legend-color" style="background: ${sh.sensor.color}"></span>
-                        <span>${this.escapeHtml(sh.sensor.name)}</span>
+                        <span>${escapeHtml(sh.sensor.name)}</span>
                     </div>
                 `).join('');
             }
@@ -1735,11 +1745,6 @@ class DetailsSidebar {
         });
     }
 
-    escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text || '';
-        return div.innerHTML;
-    }
 
     formatTimeSince(timestamp) {
         if (!timestamp) return '';
@@ -2293,8 +2298,8 @@ class DetailsSidebar {
                 <div class="insight-item ${insight.type}">
                     <span class="insight-icon">${insight.icon}</span>
                     <div class="insight-content">
-                        <div class="insight-title">${insight.title}</div>
-                        <div class="insight-desc">${insight.desc}</div>
+                        <div class="insight-title">${escapeHtml(insight.title)}</div>
+                        <div class="insight-desc">${escapeHtml(insight.desc)}</div>
                     </div>
                 </div>
             `).join('');
@@ -2752,30 +2757,30 @@ class RoomDetailsSidebar {
             const unnamed = ['temperature', 'humidity', 'co2', 'pressure'];
             const metricRows = listReadings([sensor]).filter(r => r.type !== 'battery_level').map(r => {
                 const name = unnamed.includes(r.type) ? '' : `${r.label} `;
-                return `<span class="sensor-metric-value">${this.escapeHtml(name)}${r.text} ${this.escapeHtml(r.unit)}</span>`;
+                return `<span class="sensor-metric-value">${escapeHtml(name)}${r.text} ${escapeHtml(r.unit)}</span>`;
             });
 
             // Build hardware info chips
             const hwChips = [];
-            if (sensor.boardModel) hwChips.push(`<span class="hw-chip">${this.escapeHtml(sensor.boardModel)}</span>`);
+            if (sensor.boardModel) hwChips.push(`<span class="hw-chip">${escapeHtml(sensor.boardModel)}</span>`);
             const sensorModels = sensor.sensorModels || {};
             for (const [type, model] of Object.entries(sensorModels)) {
                 if (model) {
                     const label = modelLabels[type] || type;
-                    hwChips.push(`<span class="hw-chip">${this.escapeHtml(label)}: ${this.escapeHtml(model)}</span>`);
+                    hwChips.push(`<span class="hw-chip">${escapeHtml(label)}: ${escapeHtml(model)}</span>`);
                 }
             }
 
             return `
                 <div class="contributing-sensor-card" style="border-left: 3px solid ${color};">
                     <div class="contributing-sensor-header">
-                        <span class="contributing-sensor-name">${this.escapeHtml(displayName)}</span>
+                        <span class="contributing-sensor-name">${escapeHtml(displayName)}</span>
                         <span class="contributing-sensor-color" style="background: ${color};"></span>
                     </div>
                     <div class="contributing-sensor-metrics">${metricRows.join(' · ') || 'No live readings'}</div>
                     ${hwChips.length > 0 ? `<div class="contributing-sensor-hw">${hwChips.join(' ')}</div>` : ''}
                     <div class="sensor-battery" hidden></div>
-                    <div class="contributing-sensor-id">${this.escapeHtml(shortId)}</div>
+                    <div class="contributing-sensor-id">${escapeHtml(shortId)}</div>
                 </div>
             `;
         }).join('');
@@ -2865,12 +2870,6 @@ class RoomDetailsSidebar {
             </svg>`;
     }
 
-    // Helper to escape HTML
-    escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    }
 }
 
 // Global room sidebar instance
@@ -2978,7 +2977,7 @@ class SensorPanel {
             this.renderDevices();
         } catch (error) {
             console.error('Failed to fetch devices:', error);
-            this.grid.innerHTML = `<div class="loading">Failed to load sensors: ${error.message}</div>`;
+            this.grid.innerHTML = `<div class="loading">Failed to load sensors: ${escapeHtml(error.message)}</div>`;
         }
     }
 
@@ -3087,11 +3086,11 @@ class SensorPanel {
             const outlierHtml = isOutlier ? `<span class="sensor-outlier-warning" title="Outlier detected for: ${outlierMetrics.join(', ')}">⚠️</span>` : '';
 
             return `
-                <div class="sensor-panel-card ${isSelected ? 'selected' : ''} ${isLive ? 'live' : 'stale'} ${isOutlier ? 'outlier' : ''}" data-device-id="${device.deviceId}">
+                <div class="sensor-panel-card ${isSelected ? 'selected' : ''} ${isLive ? 'live' : 'stale'} ${isOutlier ? 'outlier' : ''}" data-device-id="${escapeHtml(device.deviceId)}">
                     <span class="sensor-star"><svg width="14" height="14" viewBox="0 0 24 24" fill="${isSelected ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
                     <div class="sensor-info">
-                        <div class="sensor-name">${this.escapeHtml(name)}${deploymentLabel ? `<span class="sensor-deployment-badge ${deploymentClass}">${deploymentLabel}</span>` : ''}${swarmBadgeHtml}${outlierHtml}</div>
-                        <div class="sensor-location">${this.escapeHtml(location)}${lastSeenText ? ` · ${lastSeenText}` : ''}</div>
+                        <div class="sensor-name">${escapeHtml(name)}${deploymentLabel ? `<span class="sensor-deployment-badge ${deploymentClass}">${deploymentLabel}</span>` : ''}${swarmBadgeHtml}${outlierHtml}</div>
+                        <div class="sensor-location">${escapeHtml(location)}${lastSeenText ? ` · ${lastSeenText}` : ''}</div>
                     </div>
                     <div class="sensor-reading">
                         <div class="sensor-temp">${temp}</div>
@@ -3140,11 +3139,6 @@ class SensorPanel {
         }
     }
 
-    escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    }
 }
 
 // Global sensor panel instance
@@ -3322,7 +3316,7 @@ class LocationManager {
 
             return `
                 <div class="location-dropdown-item ${isActive ? 'active' : ''}" data-location-id="${loc.id}">
-                    <span class="location-item-name">${this.escapeHtml(loc.name)}</span>
+                    <span class="location-item-name">${escapeHtml(loc.name)}</span>
                     ${canDelete ? `<button class="location-delete-btn" data-delete-id="${loc.id}" title="Delete location">×</button>` : ''}
                 </div>
             `;
@@ -3357,7 +3351,7 @@ class LocationManager {
                 const canDelete = this.locations.length > 1;
                 return `
                     <div class="location-dropdown-item ${isActive ? 'active' : ''}" data-location-id="${loc.id}">
-                        <span class="location-item-name">${this.escapeHtml(loc.name)}</span>
+                        <span class="location-item-name">${escapeHtml(loc.name)}</span>
                         ${canDelete ? `<button class="location-delete-btn" data-delete-id="${loc.id}" title="Delete location">×</button>` : ''}
                     </div>
                 `;
@@ -3600,11 +3594,6 @@ class LocationManager {
         }
     }
 
-    escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    }
 }
 
 // Global location manager instance
@@ -5602,8 +5591,8 @@ class NewDashboardLayout {
     // The value row shared by every area card, indoor and outdoor
     readingValuesHtml(sensors) {
         const values = areaReadings(Object.values(sensors)).map(r => {
-            const icon = this.metricIcons[r.style.icon] ?? `${this.escapeHtml(r.label)} `;
-            return `<span class="value sensor-value ${r.style.css || ''}">${icon}${r.text}${this.escapeHtml(readingSuffix(r))}</span>`;
+            const icon = this.metricIcons[r.style.icon] ?? `${escapeHtml(r.label)} `;
+            return `<span class="value sensor-value ${r.style.css || ''}">${icon}${r.text}${escapeHtml(readingSuffix(r))}</span>`;
         });
         return values.join('') || '<span class="value">No readings</span>';
     }
@@ -5724,7 +5713,7 @@ class NewDashboardLayout {
             card.innerHTML = `
                 <div class="room-card-header">
                     <span class="room-type-icon-wrapper">${roomTypeIcon}</span>
-                    <span class="room-card-name" title="${this.escapeHtml(roomName)}">${this.escapeHtml(extractRoomDisplayName(roomName))}</span>
+                    <span class="room-card-name" title="${escapeHtml(roomName)}">${escapeHtml(extractRoomDisplayName(roomName))}</span>
                     ${this.sensorCountBadge(room.sensors)}
                     <span class="room-card-status ${insight.class}"></span>
                 </div>
@@ -5858,7 +5847,7 @@ class NewDashboardLayout {
             card.innerHTML = `
                 <div class="sensor-header">
                     <span class="room-type-icon-wrapper">${areaTypeIcon}</span>
-                    <span class="sensor-name" title="${this.escapeHtml(areaName)}">${this.escapeHtml(extractRoomDisplayName(areaName))}</span>
+                    <span class="sensor-name" title="${escapeHtml(areaName)}">${escapeHtml(extractRoomDisplayName(areaName))}</span>
                     ${this.sensorCountBadge(area.sensors)}
                     <span class="sensor-status ${insight.class}"></span>
                 </div>
@@ -6126,8 +6115,8 @@ class NewDashboardLayout {
                 <div class="alert-chip ${alert.type}" data-alert-id="${alert.id}">
                     <span class="alert-chip-icon">${alert.icon}</span>
                     <div class="alert-chip-content">
-                        <div class="alert-chip-title">${alert.title}</div>
-                        <div class="alert-chip-action">${alert.action}</div>
+                        <div class="alert-chip-title">${escapeHtml(alert.title)}</div>
+                        <div class="alert-chip-action">${escapeHtml(alert.action)}</div>
                     </div>
                     <button class="alert-dismiss" data-alert-id="${alert.id}">×</button>
                 </div>
@@ -6549,11 +6538,6 @@ class NewDashboardLayout {
         }
     }
 
-    escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    }
 }
 
 // Sensor Quality Rating System
@@ -7314,8 +7298,8 @@ class Respiro {
             const label = document.createElement('label');
             label.className = 'multi-select-option';
             label.innerHTML = `
-                <input type="checkbox" value="${type}" ${isChecked ? 'checked' : ''}>
-                <span>${displayName} (${count})</span>
+                <input type="checkbox" value="${escapeHtml(type)}" ${isChecked ? 'checked' : ''}>
+                <span>${escapeHtml(displayName)} (${count})</span>
             `;
 
             const checkbox = label.querySelector('input');
@@ -7555,8 +7539,8 @@ class Respiro {
             const label = document.createElement('label');
             label.className = 'multi-select-option';
             label.innerHTML = `
-                <input type="checkbox" value="${type}" ${isChecked ? 'checked' : ''}>
-                <span>${displayName} (${count})</span>
+                <input type="checkbox" value="${escapeHtml(type)}" ${isChecked ? 'checked' : ''}>
+                <span>${escapeHtml(displayName)} (${count})</span>
             `;
 
             const checkbox = label.querySelector('input');
@@ -7690,8 +7674,8 @@ class Respiro {
             } else if (!data.data) {
                 content = `
                     <div style="min-width: 200px;">
-                        <strong>${data.name}</strong><br>
-                        <small style="color: #888;">${data.region_id}</small><br><br>
+                        <strong>${escapeHtml(data.name)}</strong><br>
+                        <small style="color: #888;">${escapeHtml(data.region_id)}</small><br><br>
                         <span style="color: #c00;">No sensor data</span><br>
                         <small>No sensors have reported ${metric} readings in this region.</small><br><br>
                         <small style="color: #666;">
@@ -7710,11 +7694,11 @@ class Respiro {
                     <hr style="margin: 8px 0; border: none; border-top: 1px solid #ddd;">
                     <div id="regionDeviceList" style="font-size: 11px;">
                         <a href="#" id="loadRegionDevices" style="color: #3498db; text-decoration: none;"
-                           data-region="${data.region_id}"
-                           data-metric="${metric}"
+                           data-region="${escapeHtml(data.region_id)}"
+                           data-metric="${escapeHtml(metric)}"
                            data-deployment="${data.deployment_filter}"
                            data-range="${data.time_window}"
-                           data-unit="${data.unit}">
+                           data-unit="${escapeHtml(data.unit)}">
                             Show ${sensorCount} contributing sensor${sensorCount !== 1 ? 's' : ''}...
                         </a>
                     </div>
@@ -7729,18 +7713,18 @@ class Respiro {
 
                 content = `
                     <div style="min-width: 220px; max-height: 350px; overflow-y: auto;">
-                        <strong>${data.name}</strong><br>
-                        <small style="color: #888;">${data.region_id}</small>
+                        <strong>${escapeHtml(data.name)}</strong><br>
+                        <small style="color: #888;">${escapeHtml(data.region_id)}</small>
                         ${data.is_historical ? '<br><small style="color: #e67e22;">⏱ Historical view</small>' : ''}
                         <hr style="margin: 8px 0; border: none; border-top: 1px solid #ddd;">
                         <table style="width: 100%; font-size: 13px;">
                             <tr>
                                 <td style="color: #666;">${timeWindowLabel} Average</td>
-                                <td style="text-align: right; font-size: 16px;"><strong>${d.avg.toFixed(1)}${data.unit}</strong></td>
+                                <td style="text-align: right; font-size: 16px;"><strong>${d.avg.toFixed(1)}${escapeHtml(data.unit)}</strong></td>
                             </tr>
                             <tr>
                                 <td style="color: #666;">${timeWindowLabel} Min / Max</td>
-                                <td style="text-align: right;">${d.min.toFixed(1)} / ${d.max.toFixed(1)}${data.unit}</td>
+                                <td style="text-align: right;">${d.min.toFixed(1)} / ${d.max.toFixed(1)}${escapeHtml(data.unit)}</td>
                             </tr>
                             <tr>
                                 <td style="color: #666;">Sensors</td>
@@ -7789,8 +7773,8 @@ class Respiro {
                                     const displayName = name !== deviceId ? name : shortId;
                                     const hwInfo = `${this.formatBoardModel(dev.board_model)} / ${dev.sensor_model || 'Unknown'}`;
                                     return `<tr>
-                                        <td style="padding: 2px 0; font-size: 12px;" title="${this.escapeHtml(deviceId)}">${this.escapeHtml(displayName)}<br><span style="color: #999; font-size: 10px;">${this.escapeHtml(hwInfo)}</span></td>
-                                        <td style="padding: 2px 0; text-align: right; font-size: 12px; vertical-align: top;">${dev.avg_value.toFixed(1)}${unitParam}</td>
+                                        <td style="padding: 2px 0; font-size: 12px;" title="${escapeHtml(deviceId)}">${escapeHtml(displayName)}<br><span style="color: #999; font-size: 10px;">${escapeHtml(hwInfo)}</span></td>
+                                        <td style="padding: 2px 0; text-align: right; font-size: 12px; vertical-align: top;">${dev.avg_value.toFixed(1)}${escapeHtml(unitParam)}</td>
                                     </tr>`;
                                 }).join('');
 
@@ -7812,7 +7796,7 @@ class Respiro {
             console.error('Error fetching region info:', error);
             L.popup()
                 .setLatLng(latlng)
-                .setContent(`<div style="color: red;">Error loading region info<br><small>${error.message}</small></div>`)
+                .setContent(`<div style="color: red;">Error loading region info<br><small>${escapeHtml(error.message)}</small></div>`)
                 .openOn(this.map);
         }
     }
@@ -8484,7 +8468,7 @@ class Respiro {
 
         return `
             <div class="region-tooltip-content">
-                <strong>${subdivisionName}</strong>
+                <strong>${escapeHtml(subdivisionName)}</strong>
                 <hr style="margin: 4px 0; border-color: rgba(255,255,255,0.3);">
                 <div style="font-size: 12px;">
                     <strong>${label}:</strong> ${avgValue}${unit}<br>
@@ -9823,7 +9807,7 @@ class Respiro {
                 // Add hover tooltip explaining the icon
                 const tooltipContent = `
                     <div style="font-size: 11px; line-height: 1.4;">
-                        <strong>${this.escapeHtml(sensor.name || sensor.deviceId || 'Sensor')}</strong><br>
+                        <strong>${escapeHtml(sensor.name || sensor.deviceId || 'Sensor')}</strong><br>
                         <span style="font-size: 10px; opacity: 0.8;">
                             Top Left: Temp | Top Right: Humidity<br>
                             Bottom Left: Pressure | Bottom Right: CO₂
@@ -9950,8 +9934,8 @@ class Respiro {
                 const trend = data.trend ? this.getTrendArrow(data.trend) : '';
                 return `
                     <div class="reading">
-                        <span class="reading-type">${this.formatSensorType(type)}${label}:</span>
-                        <span class="reading-value">${value} ${unit} ${trend}</span>
+                        <span class="reading-type">${escapeHtml(this.formatSensorType(type))}${label}:</span>
+                        <span class="reading-value">${escapeHtml(value)} ${escapeHtml(unit)} ${trend}</span>
                     </div>
                 `;
             })
@@ -9961,13 +9945,13 @@ class Respiro {
         let locationText = hasLocation ? this.getLocationString(sensor) : 'No location';
         
         return `
-            <div class="sensor-item ${this.selectedSensorId === sensor.deviceId ? 'active' : ''}" data-device-id="${sensor.deviceId}">
-                <div class="sensor-name">${sensor.name}</div>
+            <div class="sensor-item ${this.selectedSensorId === sensor.deviceId ? 'active' : ''}" data-device-id="${escapeHtml(sensor.deviceId)}">
+                <div class="sensor-name">${escapeHtml(sensor.name)}</div>
                 <div class="sensor-meta" style="font-size: 11px; color: #999; margin-bottom: 2px;">
-                    ${locationText}
+                    ${escapeHtml(locationText)}
                 </div>
                 <div class="sensor-meta" style="font-size: 10px; color: #888; margin-bottom: 2px;">
-                    ${deviceType.type || 'Unknown'}${deviceType.board ? ' - ' + deviceType.board : ' - Unknown'}
+                    ${escapeHtml(deviceType.type || 'Unknown')}${deviceType.board ? ' - ' + escapeHtml(deviceType.board) : ' - Unknown'}
                 </div>
                 <div class="sensor-meta" style="font-size: 9px; color: #aaa; margin-bottom: 4px;">
                     ${lastSeenTime ? this.getTimeAgo(lastSeenTime) : 'No data'}
@@ -9986,8 +9970,8 @@ class Respiro {
         // Use sensor name as title, fallback to deviceId if name is missing or same as ID
         const displayName = sensor.name || sensor.deviceId;
         let html = `<div class="info-window-title">
-            ${displayName}
-            <div style="font-size: 9px; color: #888; font-weight: normal; margin-top: 2px;">ID: ${sensor.deviceId}</div>
+            ${escapeHtml(displayName)}
+            <div style="font-size: 9px; color: #888; font-weight: normal; margin-top: 2px;">ID: ${escapeHtml(sensor.deviceId)}</div>
         </div>`;
         html += `<div class="info-window-content" style="display: flex; flex-direction: column; gap: 0;">`;
 
@@ -10003,8 +9987,8 @@ class Respiro {
                 const trend = data.trend ? ` ${this.getTrendArrow(data.trend)}` : '';
                 const chartId = `mini-chart-${sensor.deviceId}-${idx}`;
                 html += `<div style="display: flex; align-items: center; gap: 8px; margin: 0; padding: 2px 0;">
-                    <div style="flex: 1;"><strong>${this.formatSensorType(type)}:</strong> ${value}${unit}${trend}</div>
-                    <canvas id="${chartId}" width="60" height="20" style="width: 60px; height: 20px;"></canvas>
+                    <div style="flex: 1;"><strong>${escapeHtml(this.formatSensorType(type))}:</strong> ${escapeHtml(value)}${escapeHtml(unit)}${trend}</div>
+                    <canvas id="${escapeHtml(chartId)}" width="60" height="20" style="width: 60px; height: 20px;"></canvas>
                 </div>`;
             });
             html += `</div>`;
@@ -10015,7 +9999,7 @@ class Respiro {
 
         // Location
         const location = this.getLocationString(sensor);
-        html += `<p style="margin: 0;"><strong>Location:</strong> ${location}</p>`;
+        html += `<p style="margin: 0;"><strong>Location:</strong> ${escapeHtml(location)}</p>`;
 
         // Deployment type if available
         if (sensor.deployment_type) {
@@ -10028,10 +10012,10 @@ class Respiro {
         // Node info and documentation link
         if (sensor.node_info || sensor.node_info_url) {
             if (sensor.node_info) {
-                html += `<p style="margin: 0;"><strong>Setup:</strong> ${sensor.node_info}</p>`;
+                html += `<p style="margin: 0;"><strong>Setup:</strong> ${escapeHtml(sensor.node_info)}</p>`;
             }
-            if (sensor.node_info_url) {
-                html += `<p style="margin: 0;"><a href="${sensor.node_info_url}" target="_blank" rel="noopener" style="color: #60a5fa; text-decoration: none;">View sensor documentation</a></p>`;
+            if (isWebLink(sensor.node_info_url)) {
+                html += `<p style="margin: 0;"><a href="${escapeHtml(sensor.node_info_url)}" target="_blank" rel="noopener" style="color: #60a5fa; text-decoration: none;">View sensor documentation</a></p>`;
             }
         }
 
@@ -10051,13 +10035,13 @@ class Respiro {
         // Format the data source for display
         const formattedSource = this.formatDataSource(dataSource) || dataSource;
 
-        html += `<p style="margin: 0;"><strong>Source:</strong> ${formattedSource}</p>`;
+        html += `<p style="margin: 0;"><strong>Source:</strong> ${escapeHtml(formattedSource)}</p>`;
         if (boardModel && boardModel !== 'Unknown') {
-            html += `<p style="margin: 0;"><strong>Board:</strong> ${boardModel}</p>`;
+            html += `<p style="margin: 0;"><strong>Board:</strong> ${escapeHtml(boardModel)}</p>`;
         }
         const radio = window.formatRadio(sensor.lora_radio);
         if (radio) {
-            html += `<p style="margin: 0;"><strong>LoRaWAN:</strong> ${this.escapeHtml(radio)}</p>`;
+            html += `<p style="margin: 0;"><strong>LoRaWAN:</strong> ${escapeHtml(radio)}</p>`;
         }
 
         // Show last updated time
@@ -11118,11 +11102,6 @@ class Respiro {
         }
     }
 
-    escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    }
 
     formatReadingType(type) {
         // Prefer the display name set by the ingester (from the canonical registry)
@@ -11210,7 +11189,7 @@ class Respiro {
                         <div class="stats-source-row">
                             <span class="stats-source-name">
                                 <span class="source-dot ${this.getSourceDotClass(key)}"></span>
-                                ${displayName}
+                                ${escapeHtml(displayName)}
                             </span>
                             <span class="stats-source-count">${devices} <span style="color:var(--text-muted);font-weight:400;font-size:12px">devices</span> &middot; ${this.formatLargeNumber(readings)} <span style="color:var(--text-muted);font-weight:400;font-size:12px">readings</span></span>
                         </div>
@@ -11258,7 +11237,7 @@ class Respiro {
             return;
         }
         if (data.error) {
-            el.innerHTML = `<div class="stats-empty">${this.statsEscapeHtml(data.error)}</div>`;
+            el.innerHTML = `<div class="stats-empty">${escapeHtml(data.error)}</div>`;
             return;
         }
         if (!data.containers || data.containers.length === 0) {
@@ -11280,14 +11259,14 @@ class Respiro {
                 <tbody>
                     ${data.containers.map(c => {
                         if (c.error) {
-                            return `<tr><td class="container-name">${this.statsEscapeHtml(c.name)}</td><td colspan="4" class="stats-empty">${this.statsEscapeHtml(c.error)}</td></tr>`;
+                            return `<tr><td class="container-name">${escapeHtml(c.name)}</td><td colspan="4" class="stats-empty">${escapeHtml(c.error)}</td></tr>`;
                         }
                         return `<tr>
-                            <td class="container-name">${this.statsEscapeHtml(c.name)}</td>
+                            <td class="container-name">${escapeHtml(c.name)}</td>
                             <td class="mono">${c.cpu_percent.toFixed(1)}%</td>
                             <td class="mono">${this.formatBytes(c.memory_used)} / ${this.formatBytes(c.memory_limit)}</td>
                             <td class="mono">${this.formatBytes(c.net_rx)} / ${this.formatBytes(c.net_tx)}</td>
-                            <td>${this.statsEscapeHtml(c.status)}</td>
+                            <td>${escapeHtml(c.status)}</td>
                         </tr>`;
                     }).join('')}
                 </tbody>
@@ -11382,7 +11361,7 @@ class Respiro {
             return;
         }
         if (data.error) {
-            el.innerHTML = `<div class="stats-empty">${this.statsEscapeHtml(data.error)}</div>`;
+            el.innerHTML = `<div class="stats-empty">${escapeHtml(data.error)}</div>`;
             if (triggerBtn) triggerBtn.style.display = 'none';
             return;
         }
@@ -11505,11 +11484,11 @@ class Respiro {
                                 ? `Missing ${gapCount}/48 30-min windows in last 24h: ${r.gaps.slice(0, 5).join(', ')}${gapCount > 5 ? ` +${gapCount - 5} more` : ''}`
                                 : 'Full coverage — reading in every 30-min window in last 24h';
                             return `<tr>
-                                <td>${this.statsEscapeHtml(r.country)}/${this.statsEscapeHtml(r.subdivision)}</td>
+                                <td>${escapeHtml(r.country)}/${escapeHtml(r.subdivision)}</td>
                                 <td>${r.day_count}</td>
-                                <td>${this.statsEscapeHtml(r.earliest || '--')}</td>
-                                <td>${this.statsEscapeHtml(r.latest || '--')}</td>
-                                <td>${gapCount}<span class="archive-gap-indicator ${gapClass}" title="${this.statsEscapeHtml(gapTitle)}"></span></td>
+                                <td>${escapeHtml(r.earliest || '--')}</td>
+                                <td>${escapeHtml(r.latest || '--')}</td>
+                                <td>${gapCount}<span class="archive-gap-indicator ${gapClass}" title="${escapeHtml(gapTitle)}"></span></td>
                             </tr>`;
                         }).join('')}
                     </tbody>
@@ -11577,9 +11556,9 @@ class Respiro {
             const peerId = orbitdb.libp2p_peer_id || '';
             const addrs = orbitdb.addresses || [];
             p2pEl.innerHTML = `
-                ${peerId ? `<div class="stats-mono-row stats-mono">Peer ID: ${this.statsEscapeHtml(peerId)}</div>` : ''}
-                ${addrs.length > 0 ? `<div class="stats-mono-row stats-mono">Listen: ${addrs.map(a => this.statsEscapeHtml(a)).join('<br>')}</div>` : ''}
-                <div class="stats-mono-row stats-mono">WeSense Peers: ${wesensePeers.length}${wesensePeers.length > 0 ? '<br>' + wesensePeers.map(p => this.statsEscapeHtml(p)).join('<br>') : ''}</div>
+                ${peerId ? `<div class="stats-mono-row stats-mono">Peer ID: ${escapeHtml(peerId)}</div>` : ''}
+                ${addrs.length > 0 ? `<div class="stats-mono-row stats-mono">Listen: ${addrs.map(a => escapeHtml(a)).join('<br>')}</div>` : ''}
+                <div class="stats-mono-row stats-mono">WeSense Peers: ${wesensePeers.length}${wesensePeers.length > 0 ? '<br>' + wesensePeers.map(p => escapeHtml(p)).join('<br>') : ''}</div>
                 <div class="stats-mono-row stats-mono">All libp2p Peers: ${allPeers.length}</div>
             `;
         } else {
@@ -11594,7 +11573,7 @@ class Respiro {
                 dbEl.innerHTML = dbNames.map(name => {
                     const count = orbitdb.db_sizes[name];
                     const addr = orbitdb.db_addresses?.[name] || '';
-                    return `<div class="stats-mono-row stats-mono"><strong>${this.statsEscapeHtml(name)}</strong>: ${count} docs${addr ? `<br><span style="color:var(--text-muted)">${this.statsEscapeHtml(addr)}</span>` : ''}</div>`;
+                    return `<div class="stats-mono-row stats-mono"><strong>${escapeHtml(name)}</strong>: ${count} docs${addr ? `<br><span style="color:var(--text-muted)">${escapeHtml(addr)}</span>` : ''}</div>`;
                 }).join('');
             } else {
                 dbEl.innerHTML = '<div class="stats-empty">No databases</div>';
@@ -11610,7 +11589,7 @@ class Respiro {
             if (topics.length > 0) {
                 gossipEl.innerHTML = topics.map(([topic, subscribers]) => {
                     const count = Array.isArray(subscribers) ? subscribers.length : subscribers;
-                    return `<div class="stats-mono-row stats-mono">${this.statsEscapeHtml(topic)}: ${count} subscriber${count !== 1 ? 's' : ''}</div>`;
+                    return `<div class="stats-mono-row stats-mono">${escapeHtml(topic)}: ${count} subscriber${count !== 1 ? 's' : ''}</div>`;
                 }).join('');
             } else {
                 gossipEl.innerHTML = '<div class="stats-empty">No topics</div>';
@@ -11628,7 +11607,7 @@ class Respiro {
                 // Get the latest version's status
                 const latestVersion = Object.values(versions).pop();
                 const status = latestVersion?.status === 'active' ? 'active' : 'revoked';
-                return `<div class="stats-mono-row stats-mono"><span class="stats-trust-status ${status}"></span>${this.statsEscapeHtml(ingesterId)}</div>`;
+                return `<div class="stats-mono-row stats-mono"><span class="stats-trust-status ${status}"></span>${escapeHtml(ingesterId)}</div>`;
             }).join('');
         } else {
             trustEl.innerHTML = '<div class="stats-empty">No trust entries</div>';
@@ -11641,7 +11620,7 @@ class Respiro {
             nodesEl.innerHTML = nodeList.map(node => {
                 const id = node.ingester_id || node._id || 'unknown';
                 const endpoint = node.zenoh_endpoint || '';
-                return `<div class="stats-mono-row stats-mono">${this.statsEscapeHtml(id)}${endpoint ? ' <span style="color:var(--text-muted)">(' + this.statsEscapeHtml(endpoint) + ')</span>' : ''}</div>`;
+                return `<div class="stats-mono-row stats-mono">${escapeHtml(id)}${endpoint ? ' <span style="color:var(--text-muted)">(' + escapeHtml(endpoint) + ')</span>' : ''}</div>`;
             }).join('');
         } else {
             nodesEl.innerHTML = '<div class="stats-empty">No registered nodes</div>';
@@ -11652,8 +11631,8 @@ class Respiro {
         if (network && network.checks && network.checks.length > 0) {
             portsEl.innerHTML = network.checks.map(c => {
                 const status = c.reachable ? 'healthy' : 'offline';
-                const label = `${this.statsEscapeHtml(c.name)}`;
-                const detail = `${this.statsEscapeHtml(c.host)}:${c.port}`;
+                const label = `${escapeHtml(c.name)}`;
+                const detail = `${escapeHtml(c.host)}:${c.port}`;
                 return `<div class="stats-health-row"><span class="stats-health-label">${label} <span style="color:var(--text-muted)">${detail}</span></span><span class="health-dot ${status}"></span></div>`;
             }).join('');
         } else {
@@ -11683,17 +11662,17 @@ class Respiro {
         if (irohEl) {
             if (iroh && iroh.node_id) {
                 const relayHtml = iroh.relay_urls && iroh.relay_urls.length > 0
-                    ? `<div class="stats-mono-row stats-mono">Relays: ${iroh.relay_urls.map(u => this.statsEscapeHtml(u)).join(', ')}</div>`
+                    ? `<div class="stats-mono-row stats-mono">Relays: ${iroh.relay_urls.map(u => escapeHtml(u)).join(', ')}</div>`
                     : '';
                 const repl = iroh.replication || {};
                 irohEl.innerHTML = `
-                    <div class="stats-mono-row stats-mono">Node ID: ${this.statsEscapeHtml(iroh.node_id)}</div>
-                    <div class="stats-mono-row stats-mono">Guardian Scope: ${(iroh.guardian_scope || []).map(s => this.statsEscapeHtml(s)).join(', ') || 'none (announce-only)'}</div>
+                    <div class="stats-mono-row stats-mono">Node ID: ${escapeHtml(iroh.node_id)}</div>
+                    <div class="stats-mono-row stats-mono">Guardian Scope: ${(iroh.guardian_scope || []).map(s => escapeHtml(s)).join(', ') || 'none (announce-only)'}</div>
                     <div class="stats-mono-row stats-mono">Blobs: ${iroh.blob_count ?? 0}</div>
                     ${relayHtml}
                     <div class="stats-mono-row stats-mono">Replicated: ${repl.replicated ?? 0} | Skipped: ${(repl.skipped_existing ?? 0) + (repl.skipped_scope ?? 0)} | Failed: ${repl.failed ?? 0}</div>
-                    ${repl.last_replicated ? `<div class="stats-mono-row stats-mono">Last Replicated: ${this.statsEscapeHtml(repl.last_replicated)}</div>` : ''}
-                    ${repl.last_reconciliation ? `<div class="stats-mono-row stats-mono">Last Reconciliation: ${this.statsEscapeHtml(repl.last_reconciliation)}</div>` : ''}
+                    ${repl.last_replicated ? `<div class="stats-mono-row stats-mono">Last Replicated: ${escapeHtml(repl.last_replicated)}</div>` : ''}
+                    ${repl.last_reconciliation ? `<div class="stats-mono-row stats-mono">Last Reconciliation: ${escapeHtml(repl.last_reconciliation)}</div>` : ''}
                 `;
             } else if (iroh && iroh.status === 'not_configured') {
                 irohEl.innerHTML = '<div class="stats-empty">Iroh sidecar not configured</div>';
@@ -11709,7 +11688,7 @@ class Respiro {
                 const endpoints = zenohBridge.remote_endpoints || [];
                 zbEl.innerHTML = `
                     <div class="stats-mono-row stats-mono">Remote Peers: ${zenohBridge.remote_peers}</div>
-                    ${endpoints.length > 0 ? `<div class="stats-mono-row stats-mono">Endpoints: ${endpoints.map(e => this.statsEscapeHtml(e)).join('<br>')}</div>` : ''}
+                    ${endpoints.length > 0 ? `<div class="stats-mono-row stats-mono">Endpoints: ${endpoints.map(e => escapeHtml(e)).join('<br>')}</div>` : ''}
                     <div class="stats-mono-row stats-mono">Received: ${zenohBridge.received ?? 0} | Written: ${zenohBridge.written ?? 0} | Self-Echo: ${zenohBridge.self_echo ?? 0}</div>
                     <div class="stats-mono-row stats-mono">Verified: ${zenohBridge.sub_verified ?? 0} | Rejected: ${zenohBridge.sub_rejected ?? 0} | Duplicates: ${zenohBridge.duplicates ?? 0}</div>
                     <div class="stats-mono-row stats-mono">CH Written: ${zenohBridge.ch_written ?? 0} | CH Buffer: ${zenohBridge.ch_buffer ?? 0}</div>
@@ -11733,7 +11712,7 @@ class Respiro {
                     else if (r.node_count === 1) { color = '#f44336'; label = 'critical'; }
                     else { color = '#9e9e9e'; label = 'none'; }
                     return `<div class="stats-health-row">
-                        <span class="stats-health-label">${this.statsEscapeHtml(r.scope_pattern)} <span style="color:var(--text-muted)">${r.node_count} node${r.node_count !== 1 ? 's' : ''}</span></span>
+                        <span class="stats-health-label">${escapeHtml(r.scope_pattern)} <span style="color:var(--text-muted)">${r.node_count} node${r.node_count !== 1 ? 's' : ''}</span></span>
                         <span class="health-dot" style="background:${color}" title="${label}"></span>
                     </div>`;
                 }).join('');
@@ -11757,12 +11736,6 @@ class Respiro {
         return String(num);
     }
 
-    statsEscapeHtml(text) {
-        if (!text) return '';
-        const div = document.createElement('div');
-        div.textContent = String(text);
-        return div.innerHTML;
-    }
 
     getTimeAgo(timestamp) {
         const now = new Date();
@@ -12018,7 +11991,7 @@ class Respiro {
                 this.allDevices = data.devices || [];
             } catch (error) {
                 console.error('Failed to fetch devices:', error);
-                sensorsGrid.innerHTML = `<div class="loading">Failed to load devices: ${error.message}</div>`;
+                sensorsGrid.innerHTML = `<div class="loading">Failed to load devices: ${escapeHtml(error.message)}</div>`;
                 return;
             }
         }
@@ -12109,18 +12082,18 @@ class Respiro {
         const warnings = this.checkDeploymentWarnings(device);
         if (warnings.length > 0) {
             const warningIcon = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L1 21h22L12 2zm0 3.99L19.53 19H4.47L12 5.99zM11 10v4h2v-4h-2zm0 6v2h2v-2h-2z"/></svg>';
-            warningBadge = `<span class="warning-badge" title="${warnings.join('; ')}">${warningIcon}</span>`;
+            warningBadge = `<span class="warning-badge" title="${escapeHtml(warnings.join('; '))}">${warningIcon}</span>`;
         }
 
         return `
             <div class="sensor-card ${!isRecent ? 'inactive' : ''}">
                 <div class="card-header">
                     <div class="card-title">
-                        <h3>${name}</h3>
-                        <span class="device-id">${device.deviceId}</span>
+                        <h3>${escapeHtml(name)}</h3>
+                        <span class="device-id">${escapeHtml(device.deviceId)}</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 8px;">
-                        <button class="star-btn ${isFavorited ? 'favorited' : ''}" data-device-id="${device.deviceId}" title="${isFavorited ? 'Remove from favorites' : 'Add to favorites'}">${starIcon}</button>
+                        <button class="star-btn ${isFavorited ? 'favorited' : ''}" data-device-id="${escapeHtml(device.deviceId)}" title="${isFavorited ? 'Remove from favorites' : 'Add to favorites'}">${starIcon}</button>
                         <div class="card-status ${isRecent ? 'active' : 'inactive'}"></div>
                     </div>
                 </div>
@@ -12130,12 +12103,12 @@ class Respiro {
                     ${warningBadge}
                 </div>
                 <div class="device-meta">
-                    <div class="meta-item"><strong>Source:</strong> ${device.data_source || 'Unknown'}</div>
-                    <div class="meta-item"><strong>Location:</strong> ${locationStr}</div>
-                    <div class="meta-item"><strong>Board:</strong> ${this.formatBoardModel(device.board_model)}</div>
+                    <div class="meta-item"><strong>Source:</strong> ${escapeHtml(device.data_source || 'Unknown')}</div>
+                    <div class="meta-item"><strong>Location:</strong> ${escapeHtml(locationStr)}</div>
+                    <div class="meta-item"><strong>Board:</strong> ${escapeHtml(this.formatBoardModel(device.board_model))}</div>
                     <div class="meta-item"><strong>Readings:</strong> ${device.reading_count?.toLocaleString() || 0}</div>
-                    ${device.node_info ? `<div class="meta-item"><strong>Setup:</strong> ${device.node_info}</div>` : ''}
-                    ${device.node_info_url ? `<div class="meta-item"><a href="${device.node_info_url}" target="_blank" rel="noopener" style="color: #60a5fa;">View documentation</a></div>` : ''}
+                    ${device.node_info ? `<div class="meta-item"><strong>Setup:</strong> ${escapeHtml(device.node_info)}</div>` : ''}
+                    ${isWebLink(device.node_info_url) ? `<div class="meta-item"><a href="${escapeHtml(device.node_info_url)}" target="_blank" rel="noopener" style="color: #60a5fa;">View documentation</a></div>` : ''}
                 </div>
                 <div class="card-footer">
                     <div class="last-update ${!isRecent ? 'stale' : ''}">Last seen: ${lastSeenStr}</div>
@@ -12184,11 +12157,11 @@ class Respiro {
             <div class="sensor-card">
                 <div class="card-header">
                     <div class="card-title">
-                        <h3>${location}</h3>
-                        <span class="device-id">${sensor.deviceId}</span>
+                        <h3>${escapeHtml(location)}</h3>
+                        <span class="device-id">${escapeHtml(sensor.deviceId)}</span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 8px;">
-                        ${showStar ? `<button class="star-btn ${isFavorited ? 'favorited' : ''}" data-device-id="${sensor.deviceId}" title="${isFavorited ? 'Remove from favorites' : 'Add to favorites'}">${starIcon}</button>` : ''}
+                        ${showStar ? `<button class="star-btn ${isFavorited ? 'favorited' : ''}" data-device-id="${escapeHtml(sensor.deviceId)}" title="${isFavorited ? 'Remove from favorites' : 'Add to favorites'}">${starIcon}</button>` : ''}
                         <div class="card-status">${healthIcon}</div>
                     </div>
                 </div>
@@ -12228,7 +12201,7 @@ class Respiro {
             <div class="reading-item">
                 <div class="reading-label">${label}</div>
                 <div class="reading-value">
-                    ${formattedValue}<span class="reading-unit"> ${unit}</span>
+                    ${escapeHtml(formattedValue)}<span class="reading-unit"> ${unit}</span>
                 </div>
                 ${qualityBadge}
             </div>
@@ -13145,14 +13118,14 @@ class Respiro {
             const warnings = this.checkDeploymentWarnings(sensor);
             if (warnings.length > 0) {
                 const warningIcon = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L1 21h22L12 2zm0 3.99L19.53 19H4.47L12 5.99zM11 10v4h2v-4h-2zm0 6v2h2v-2h-2z"/></svg>';
-                warningBadge = `<span class="warning-badge" title="${warnings.join('; ')}">${warningIcon}</span>`;
+                warningBadge = `<span class="warning-badge" title="${escapeHtml(warnings.join('; '))}">${warningIcon}</span>`;
             }
 
             return `
                 <div class="epaper-status-card">
                     <div class="epaper-status-info">
-                        <div class="epaper-status-name">${name}</div>
-                        <div class="epaper-status-location">${location}</div>
+                        <div class="epaper-status-name">${escapeHtml(name)}</div>
+                        <div class="epaper-status-location">${escapeHtml(location)}</div>
                         <div class="sensor-badges">
                             <span class="deployment-badge ${deployClass}">${deployIcon}${deployLabel}</span>
                             ${sourceBadge}
@@ -13778,8 +13751,8 @@ class Respiro {
             return `
                 <div class="status-card">
                     <div>
-                        <div class="status-card-name">${name || location}</div>
-                        <div class="status-card-location">${location}</div>
+                        <div class="status-card-name">${escapeHtml(name || location)}</div>
+                        <div class="status-card-location">${escapeHtml(location)}</div>
                     </div>
                     <div>
                         <div class="status-card-value">${temp != null ? temp.toFixed(1) + '°C' : '--'}</div>
