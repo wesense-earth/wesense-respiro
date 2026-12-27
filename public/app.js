@@ -7159,11 +7159,7 @@ class Respiro {
         // Track available deployment types (will be populated from sensor data)
         this.availableDeploymentTypes = new Set();
 
-        // Toggle dropdown open/close
-        toggle.addEventListener('click', (e) => {
-            e.stopPropagation();
-            dropdown.classList.toggle('open');
-        });
+        this.setupMapDropdownToggle(dropdown, toggle, optionsContainer);
 
         // Close dropdown when clicking outside
         document.addEventListener('click', (e) => {
@@ -7193,6 +7189,19 @@ class Respiro {
         });
     }
 
+    // A dropdown over the map: its list reaches as far down as the map does, and scrolls beyond that
+    setupMapDropdownToggle(dropdown, toggle, options) {
+        L.DomEvent.disableClickPropagation(options);
+        L.DomEvent.disableScrollPropagation(options);
+        toggle.addEventListener('click', (e) => {
+            e.stopPropagation();
+            if (!dropdown.classList.toggle('open')) return;
+            const map = document.getElementById('map').getBoundingClientRect();
+            // 36px leaves room for the sidebar arrow, which sits over the foot of the map on phones
+            options.style.maxHeight = `${map.bottom - options.getBoundingClientRect().top - 36}px`;
+        });
+    }
+
     setupRegionDeploymentMultiSelect() {
         const dropdown = document.getElementById('regionDeploymentDropdown');
         const toggle = document.getElementById('regionDeploymentToggle');
@@ -7204,11 +7213,7 @@ class Respiro {
         // Track available deployment types for region view
         this.availableRegionDeploymentTypes = new Set();
 
-        // Toggle dropdown open/close
-        toggle.addEventListener('click', (e) => {
-            e.stopPropagation();
-            dropdown.classList.toggle('open');
-        });
+        this.setupMapDropdownToggle(dropdown, toggle, optionsContainer);
 
         // Close dropdown when clicking outside
         document.addEventListener('click', (e) => {
@@ -13784,10 +13789,12 @@ document.addEventListener('DOMContentLoaded', () => {
             if (text) {
                 tooltip.textContent = text;
                 const rect = iconWrapper.getBoundingClientRect();
-                // Position above the icon, centered
-                tooltip.style.left = `${rect.left + rect.width / 2}px`;
-                tooltip.style.top = `${rect.top - 6}px`;
-                tooltip.style.transform = 'translate(-50%, -100%)';
+                // Position above the icon, centred, without running off either side
+                const half = tooltip.offsetWidth / 2 + 8;
+                tooltip.style.left = `${Math.min(Math.max(rect.left + rect.width / 2, half), window.innerWidth - half)}px`;
+                const above = rect.top - 6 - tooltip.offsetHeight >= 0;
+                tooltip.style.top = `${above ? rect.top - 6 : rect.bottom + 6}px`;
+                tooltip.style.transform = `translate(-50%, ${above ? '-100%' : '0'})`;
                 tooltip.classList.add('visible');
             }
         }
