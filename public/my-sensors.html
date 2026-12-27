@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My sensors - WeSense</title>
+<link rel="stylesheet" href="my-sensors.css">
+</head>
+<body>
+<main>
+  <p><a href="/">&larr; Map</a></p>
+  <h1>My sensors</h1>
+  <p>Send commands to the sensors you own. Your owner key is sent to this server to sign in to the message broker for
+    each request, and is not stored there or in this browser.</p>
+  <p id="insecure" class="warn" hidden>This page is not encrypted (no https). Anyone on the network can read what you type.</p>
+
+  <form id="open">
+    <label>Owner key <input id="key" type="password" autocomplete="off" spellcheck="false" required></label>
+    <label class="inline"><input type="checkbox" id="show"> Show</label>
+    <p><button>Show my sensors</button> <button type="button" id="new" class="quiet">Create a new key</button></p>
+  </form>
+  <p id="says" role="status"></p>
+
+  <section id="mine" hidden>
+    <h2>Sensors</h2>
+    <div id="boards"></div>
+    <details>
+      <summary>Add a sensor</summary>
+      <p>For a board that already takes your commands over the network. It needs firmware v1.0.0-alpha.13 or later.
+        If it is already on the map, the server operator must approve it first. A board on the public login takes no
+        commands: set it up with the <a href="/flasher">web flasher</a> over USB.</p>
+      <form id="add">
+        <label>Board topic <input name="topic" placeholder="wesense/v2/wifi/nz/auk/office_1c20d962f8b8" required></label>
+        <label>Current MQTT user <input name="username" autocomplete="off" required></label>
+        <label>Current MQTT password <input name="password" type="password" autocomplete="off" required></label>
+        <p><button>Add this sensor</button></p>
+      </form>
+    </details>
+    <details>
+      <summary>LoRaWAN webhook</summary>
+      <p>In your own The Things Network application, set the webhook's basic authentication to these. The station then
+        takes readings from your boards through it.</p>
+      <p>User <code id="hook-user"></code><br>Password <code id="hook-password"></code></p>
+    </details>
+  </section>
+</main>
+<script src="my-sensors.js"></script>
+</body>
+</html>
