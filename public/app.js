@@ -9276,8 +9276,12 @@ class Respiro {
         const zoomLevel = parseInt(this.getMapConfig('MAP_ZOOM_LEVEL') || '3');
 
         this.map = L.map('map', {
-            maxBounds: [[-90, -180], [90, 180]],
-            maxBoundsViscosity: 1.0
+            // The world repeats sideways: dragging past the date line jumps back a world, and the
+            // zoom limit keeps the three copies that sensors are drawn in wide enough for the screen
+            maxBounds: [[-90, -540], [90, 540]],
+            maxBoundsViscosity: 1.0,
+            worldCopyJump: true,
+            minZoom: 2
         }).setView(mapCenter, zoomLevel);
 
         // Create a custom pane for region overlay so it renders above base tiles
@@ -9289,21 +9293,18 @@ class Respiro {
         // Street layer (CartoDB Voyager - uses OSM data with local language labels)
         const streetLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
-            maxZoom: 19,
-            noWrap: true
+            maxZoom: 19
         });
 
         const satelliteLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
             attribution: '&copy; Esri &mdash; Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP, and the GIS User Community',
-            maxZoom: 19,
-            noWrap: true
+            maxZoom: 19
         });
 
         // Labels overlay for satellite view (roads, place names, boundaries)
         const labelsLayer = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
             attribution: '&copy; Esri',
-            maxZoom: 19,
-            noWrap: true
+            maxZoom: 19
         });
 
         // Create a layer group for hybrid view (satellite + labels)
@@ -9435,6 +9436,8 @@ class Respiro {
         // Use zoom-dependent radius: more clustering at low zoom, less at high zoom
         this.markerCluster = L.markerClusterGroup({
             zoomToBoundsOnClick: false,
+            // Outline shown when hovering a cluster: neutral, so it is not read as data
+            polygonOptions: { color: '#8D8478', weight: 1.5 },
             maxClusterRadius: (zoom) => {
                 if (zoom <= 2) return 80;  // World view - cluster heavily
                 if (zoom <= 4) return 50;  // Continental - moderate clustering
@@ -9780,16 +9783,12 @@ class Respiro {
         filteredSensors.forEach(sensor => {
             if (!sensor.latitude || !sensor.longitude) return;
 
-            const key = sensor.deviceId;
-            
-            if (this.markers.has(key)) {
-                // Update existing marker
-                const marker = this.markers.get(key);
-                marker.setLatLng([sensor.latitude, sensor.longitude]);
-            } else {
+            // One marker in each copy of the world on screen, so sensors show wherever the map has wrapped to.
+            // The unshifted one is the one other code looks up.
+            for (const shift of [0, -360, 360]) {
                 // Create new marker with custom SVG icon
                 const icon = this.createSensorIcon(sensor);
-                const marker = L.marker([sensor.latitude, sensor.longitude], { icon });
+                const marker = L.marker([sensor.latitude, sensor.longitude + shift], { icon });
 
                 // Add hover tooltip explaining the icon
                 const tooltipContent = `
@@ -9807,7 +9806,7 @@ class Respiro {
                     opacity: 0.95
                 });
 
-                const popup = L.popup({ maxWidth: 320, maxHeight: 400 }).setContent(this.createPopupContent(sensor));
+                const popup = L.popup({ maxWidth: 320, maxHeight: 400 }).setContent(() => this.createPopupContent(sensor));
                 marker.bindPopup(popup);
                 marker.on('click', () => {
                     this.selectSensor(sensor.deviceId);
@@ -9815,7 +9814,7 @@ class Respiro {
                     setTimeout(() => this.drawSparklines(sensor), 100);
                 });
                 this.markerCluster.addLayer(marker);
-                this.markers.set(key, marker);
+                if (shift === 0) this.markers.set(sensor.deviceId, marker);
             }
         });
     }

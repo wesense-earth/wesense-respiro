@@ -765,23 +765,6 @@
             color: #ffffff !important;
         }
 
-        /* Dark mode styles for tooltips on all map layers */
-        body.dark-mode .leaflet-tooltip {
-            background-color: #3D3D38;
-            color: #E8E4DD;
-            border: 1px solid #3D3D38;
-        }
-
-        body.dark-mode .leaflet-tooltip-top:before,
-        body.dark-mode .leaflet-tooltip-bottom:before,
-        body.dark-mode .leaflet-tooltip-left:before,
-        body.dark-mode .leaflet-tooltip-right:before {
-            border-top-color: #3D3D38;
-            border-bottom-color: #3D3D38;
-            border-left-color: #3D3D38;
-            border-right-color: #3D3D38;
-        }
-
         /* Region overlay tooltip styles */
         .region-tooltip {
             background-color: rgba(61, 61, 56, 0.95);
@@ -838,6 +821,20 @@
         body.dark-mode .leaflet-popup-content, body.dark-mode .details-sidebar { --text-muted: #C7C1B7; }
         body.dark-mode .info-window-title, body.dark-mode .region-popup-title { color: #52B788; }
         body.dark-mode .region-popup hr { border-top-color: #8D8478; }
+
+        /* Hover labels on the map: brand surface, title and radius */
+        .leaflet-container .leaflet-tooltip {
+            background: #FAFAF5;
+            color: #1A1A18;
+            border: 1px solid #E8E4DD;
+            border-radius: 8px;
+            padding: 8px 12px;
+        }
+        .leaflet-tooltip-top:before { border-top-color: #FAFAF5; }
+        .leaflet-tooltip strong { font-family: 'DM Sans', system-ui, sans-serif; font-weight: 700; color: #2D6A4F; }
+        body.dark-mode .leaflet-container .leaflet-tooltip { background: #3D3D38; color: #E8E4DD; border-color: #3D3D38; }
+        body.dark-mode .leaflet-tooltip-top:before { border-top-color: #3D3D38; }
+        body.dark-mode .leaflet-tooltip strong { color: #52B788; }
 
         /* Dark mode styles for geocoder search control - JS will handle detailed styling */
         body.dark-mode .leaflet-control-geocoder-alternatives {
@@ -3961,11 +3958,11 @@
             left: 50%;
             transform: translateX(-50%);
             padding: 6px 10px;
-            background: #0f172a;
-            border: 1px solid #334155;
+            background: #3D3D38;
+            border: 1px solid #3D3D38;
             border-radius: 6px;
             font-size: 12px;
-            color: #e2e8f0;
+            color: #E8E4DD;
             white-space: nowrap;
             opacity: 0;
             pointer-events: none;
@@ -5108,8 +5105,8 @@
         #iconTooltip {
             position: fixed;
             padding: 4px 8px;
-            background: rgba(15, 23, 42, 0.95);
-            color: #e2e8f0;
+            background: rgba(61, 61, 56, 0.95);
+            color: #E8E4DD;
             font-size: 11px;
             font-weight: 500;
             white-space: nowrap;
@@ -5125,8 +5122,8 @@
         }
         /* Light mode tooltip */
         body:not(.dark-mode) #iconTooltip {
-            background: rgba(30, 41, 59, 0.95);
-            color: #f1f5f9;
+            background: rgba(26, 26, 24, 0.95);
+            color: #FAFAF5;
         }
 
         /* Align values with icons */
