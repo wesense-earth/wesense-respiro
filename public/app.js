@@ -9276,11 +9276,10 @@ class Respiro {
         const zoomLevel = parseInt(this.getMapConfig('MAP_ZOOM_LEVEL') || '3');
 
         this.map = L.map('map', {
-            // The world repeats sideways: dragging past the date line jumps back a world, and the
-            // zoom limit keeps the three copies that sensors are drawn in wide enough for the screen
-            maxBounds: [[-90, -540], [90, 540]],
+            // The world repeats sideways without limit, so only latitude is bounded. The zoom limit keeps
+            // the three copies that sensors are drawn in wide enough for the screen
+            maxBounds: [[-90, -1e6], [90, 1e6]],
             maxBoundsViscosity: 1.0,
-            worldCopyJump: true,
             minZoom: 2
         }).setView(mapCenter, zoomLevel);
 
@@ -9452,6 +9451,16 @@ class Respiro {
         });
 
         this.map.addLayer(this.markerCluster);
+
+        // Sensors are redrawn around the view only once it is most of a world away from them. Never jump
+        // the view back instead (worldCopyJump): that reloads every tile and blanks the map
+        this.worldOffset = 0;
+        this.map.on('moveend', () => {
+            const lng = this.map.getCenter().lng;
+            if (Math.abs(lng - this.worldOffset) <= 270) return;
+            this.worldOffset = 360 * Math.round(lng / 360);
+            this.updateMap();
+        });
 
         // Safari-specific workaround: force tile redraw after initialization
         // Safari has known issues with Leaflet tile rendering
@@ -9784,11 +9793,11 @@ class Respiro {
             if (!sensor.latitude || !sensor.longitude) return;
 
             // One marker in each copy of the world on screen, so sensors show wherever the map has wrapped to.
-            // The unshifted one is the one other code looks up.
+            // The one in the current world is the one other code looks up.
             for (const shift of [0, -360, 360]) {
                 // Create new marker with custom SVG icon
                 const icon = this.createSensorIcon(sensor);
-                const marker = L.marker([sensor.latitude, sensor.longitude + shift], { icon });
+                const marker = L.marker([sensor.latitude, sensor.longitude + this.worldOffset + shift], { icon });
 
                 // Add hover tooltip explaining the icon
                 const tooltipContent = `
@@ -10048,7 +10057,7 @@ class Respiro {
 
         // Zoom to sensor location when clicked from sidebar
         if (shouldZoom && sensor && sensor.latitude && sensor.longitude) {
-            this.map.setView([sensor.latitude, sensor.longitude], 15);
+            this.map.setView([sensor.latitude, sensor.longitude + this.worldOffset], 15);
 
             // Open the marker popup if it exists
             const marker = this.markers.get(deviceId);
