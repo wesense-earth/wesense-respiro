@@ -1816,7 +1816,7 @@ class RegionService {
                     GROUP BY device_id
                 )
                 SELECT
-                    dl.device_id,
+                    dl.device_id AS device_id,
                     dl.node_name,
                     dl.sensor_model,
                     dl.board_model,
