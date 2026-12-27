@@ -21,7 +21,7 @@ function getFreshnessThreshold(dataSource) {
 }
 
 // One colour per contributing sensor, shared by the area panel's graph and sensor list
-const PANEL_SENSOR_COLORS = ['#3b82f6', '#22c55e', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4'];
+const PANEL_SENSOR_COLORS = ['#3D7A7A', '#D4A017', '#B33A3A', '#52B788', '#7FB8B2', '#8B6914'];
 
 // Extract a clean display name from a sensor/room name
 // Removes common prefixes and cleans up formatting
@@ -871,6 +871,8 @@ class InsightEngine {
 }
 
 // DetailsSidebar - Handles metric detail view with historical comparison
+Chart.defaults.font.family = "'Inter', system-ui, sans-serif";
+
 class DetailsSidebar {
     constructor() {
         this.sidebar = document.getElementById('detailsSidebar');
@@ -883,15 +885,15 @@ class DetailsSidebar {
         this.comparisonChart = null;
 
         this.metricConfig = {
-            temperature: { title: 'TEMPERATURE', unit: '°C', color: '#f97316', hasFeelsLike: true },
-            humidity: { title: 'HUMIDITY', unit: '%', color: '#06b6d4', hasFeelsLike: false },
-            pressure: { title: 'PRESSURE', unit: ' hPa', color: '#8b5cf6', hasFeelsLike: false },
-            co2: { title: 'CO₂', unit: ' ppm', color: '#22c55e', hasFeelsLike: false },
-            pm2_5: { title: 'PM2.5', unit: ' µg/m³', color: '#ef4444', hasFeelsLike: false },
-            pm10: { title: 'PM10', unit: ' µg/m³', color: '#f97316', hasFeelsLike: false },
-            pm1_0: { title: 'PM1', unit: ' µg/m³', color: '#8b5cf6', hasFeelsLike: false },
-            voc_index: { title: 'VOC', unit: '', color: '#06b6d4', hasFeelsLike: false },
-            nox_index: { title: 'NOx', unit: '', color: '#64748b', hasFeelsLike: false }
+            temperature: { title: 'TEMPERATURE', unit: '°C', color: '#D4A017', hasFeelsLike: true },
+            humidity: { title: 'HUMIDITY', unit: '%', color: '#7FB8B2', hasFeelsLike: false },
+            pressure: { title: 'PRESSURE', unit: ' hPa', color: '#3D7A7A', hasFeelsLike: false },
+            co2: { title: 'CO₂', unit: ' ppm', color: '#52B788', hasFeelsLike: false },
+            pm2_5: { title: 'PM2.5', unit: ' µg/m³', color: '#B33A3A', hasFeelsLike: false },
+            pm10: { title: 'PM10', unit: ' µg/m³', color: '#D4A017', hasFeelsLike: false },
+            pm1_0: { title: 'PM1', unit: ' µg/m³', color: '#3D7A7A', hasFeelsLike: false },
+            voc_index: { title: 'VOC', unit: '', color: '#7FB8B2', hasFeelsLike: false },
+            nox_index: { title: 'NOx', unit: '', color: '#8D8478', hasFeelsLike: false }
         };
 
         // Opening on one of these shows the air quality panel, with its reading selector
@@ -974,7 +976,7 @@ class DetailsSidebar {
         if (!this.metricConfig[newMetric]) {
             const known = readingsWithin(placeSensors(dashboard, this.aqSourceType), this.getTimeRangeMs(this.currentTimeRange))
                 .find(r => r.type === newMetric);
-            this.metricConfig[newMetric] = { title: known.label.toUpperCase(), unit: ` ${known.unit}`, color: '#64748b', hasFeelsLike: false };
+            this.metricConfig[newMetric] = { title: known.label.toUpperCase(), unit: ` ${known.unit}`, color: '#8D8478', hasFeelsLike: false };
         }
 
         this.currentMetric = newMetric;
@@ -1307,7 +1309,7 @@ class DetailsSidebar {
                 const item = document.createElement('div');
                 item.className = `contributing-sensor-item swarm-peer${isOutlier ? ' outlier' : ''}${isStale ? ' stale' : ''}`;
                 item.style.setProperty('--accent-color', sensorColor);
-                item.style.borderLeftColor = isStale ? '#64748b' : '#fbbf24'; // Gray for stale, amber for fresh
+                item.style.borderLeftColor = isStale ? '#8D8478' : '#D4A017'; // Gray for stale, amber for fresh
 
                 const diffClass = diff >= 0 ? 'positive' : 'negative';
                 const diffSign = diff >= 0 ? '+' : '';
@@ -1330,7 +1332,7 @@ class DetailsSidebar {
                             ${staleInfo}
                         </div>
                         <div class="contributing-sensor-value">
-                            <span class="contributing-sensor-reading${isStale ? ' stale-text' : ''}" style="color: ${isStale ? '#64748b' : sensorColor}">${sensor.value?.toFixed(decimals) ?? '--'}${escapeHtml(config.unit)}</span>
+                            <span class="contributing-sensor-reading${isStale ? ' stale-text' : ''}" style="color: ${isStale ? '#8D8478' : sensorColor}">${sensor.value?.toFixed(decimals) ?? '--'}${escapeHtml(config.unit)}</span>
                             ${!isStale ? `<span class="contributing-sensor-diff ${diffClass}">${diffSign}${diff.toFixed(decimals)} from avg</span>` : ''}
                         </div>
                     </div>
@@ -1354,23 +1356,7 @@ class DetailsSidebar {
     }
 
     generateSensorColors(count) {
-        // Generate distinct colors for sensors
-        const baseColors = [
-            '#8b5cf6', // Purple
-            '#3b82f6', // Blue
-            '#06b6d4', // Cyan
-            '#10b981', // Emerald
-            '#f59e0b', // Amber
-            '#ef4444', // Red
-            '#ec4899', // Pink
-            '#6366f1', // Indigo
-        ];
-
-        const colors = [];
-        for (let i = 0; i < count; i++) {
-            colors.push(baseColors[i % baseColors.length]);
-        }
-        return colors;
+        return Array.from({ length: count }, (_, i) => PANEL_SENSOR_COLORS[i % PANEL_SENSOR_COLORS.length]);
     }
 
     renderSensorCharts(histories, config, timeBounds) {
@@ -1484,7 +1470,7 @@ class DetailsSidebar {
                         // Prevent padding at edges
                         offset: false,
                         ticks: {
-                            color: 'rgba(255,255,255,0.4)',
+                            color: '#8D8478',
                             font: { size: 9 },
                             maxRotation: 0,
                             source: 'auto',
@@ -1523,7 +1509,7 @@ class DetailsSidebar {
                         position: 'right',
                         ticks: {
                             maxTicksLimit: 3,
-                            color: 'rgba(255,255,255,0.4)',
+                            color: '#8D8478',
                             font: { size: 9 },
                             callback: (value) => value.toFixed(decimals)
                         },
@@ -1693,7 +1679,7 @@ class DetailsSidebar {
                         // Prevent padding at edges
                         offset: false,
                         ticks: {
-                            color: 'rgba(255,255,255,0.5)',
+                            color: '#8D8478',
                             font: { size: 10 },
                             maxRotation: 0,
                             source: 'auto',
@@ -1731,12 +1717,12 @@ class DetailsSidebar {
                         display: true,
                         ticks: {
                             maxTicksLimit: 5,
-                            color: 'rgba(255,255,255,0.5)',
+                            color: '#8D8478',
                             font: { size: 10 },
                             callback: (value) => value.toFixed(decimals)
                         },
                         grid: {
-                            color: 'rgba(255,255,255,0.1)',
+                            color: 'rgba(141, 132, 120, 0.25)',
                             drawBorder: false
                         }
                     }
@@ -1994,9 +1980,9 @@ class DetailsSidebar {
                             max: useExplicitBounds ? xMax : undefined,
                             // Prevent padding at edges
                             offset: false,
-                            grid: { color: '#334155' },
+                            grid: { color: 'rgba(141, 132, 120, 0.25)' },
                             ticks: {
-                                color: '#64748b',
+                                color: '#8D8478',
                                 maxRotation: 0,
                                 source: 'auto',
                                 autoSkip: false,
@@ -2029,9 +2015,9 @@ class DetailsSidebar {
                             }
                         },
                         y: {
-                            grid: { color: '#334155' },
+                            grid: { color: 'rgba(141, 132, 120, 0.25)' },
                             ticks: {
-                                color: '#64748b',
+                                color: '#8D8478',
                                 callback: (value) => value.toFixed(decimals)
                             }
                         }
@@ -2598,7 +2584,7 @@ class RoomDetailsSidebar {
                         display: showLegend,
                         position: 'top',
                         labels: {
-                            color: '#94a3b8',
+                            color: '#8D8478',
                             usePointStyle: true,
                             pointStyle: 'line',
                             font: { size: 10 },
@@ -2633,9 +2619,9 @@ class RoomDetailsSidebar {
                                 day: 'd MMM'
                             }
                         },
-                        grid: { color: 'rgba(255,255,255,0.1)' },
+                        grid: { color: 'rgba(141, 132, 120, 0.25)' },
                         ticks: {
-                            color: '#94a3b8',
+                            color: '#8D8478',
                             maxRotation: 0,
                             source: 'auto',
                             autoSkip: false,
@@ -2656,8 +2642,8 @@ class RoomDetailsSidebar {
                         }
                     },
                     y: {
-                        grid: { color: 'rgba(255,255,255,0.1)' },
-                        ticks: { color: '#94a3b8' }
+                        grid: { color: 'rgba(141, 132, 120, 0.25)' },
+                        ticks: { color: '#8D8478' }
                     }
                 }
             }
@@ -2830,7 +2816,7 @@ class RoomDetailsSidebar {
     }
 
     batteryHtml(points, range, level, mains) {
-        const colour = level == null ? '#64748b' : level <= 20 ? '#ef4444' : level <= 40 ? '#f59e0b' : '#22c55e';
+        const colour = level == null ? '#8D8478' : level <= 20 ? '#B33A3A' : level <= 40 ? '#D4A017' : '#52B788';
         const icon = mains
             ? `<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true">
                 <path d="M3.5 0v4M8.5 0v4M6 10v4" stroke="currentColor" stroke-width="1.5"/>
@@ -3083,18 +3069,18 @@ class SensorPanel {
             const swarmBadgeHtml = swarmSize > 0 ? `<span class="sensor-swarm-badge" title="Swarm: ${swarmSize} sensors">${swarmIcon}${swarmSize}</span>` : '';
 
             // Outlier warning HTML
-            const outlierHtml = isOutlier ? `<span class="sensor-outlier-warning" title="Outlier detected for: ${outlierMetrics.join(', ')}">⚠️</span>` : '';
+            const outlierHtml = isOutlier ? `<span class="sensor-outlier-warning" title="Outlier detected for: ${escapeHtml(outlierMetrics.join(', '))}">⚠️</span>` : '';
 
             return `
                 <div class="sensor-panel-card ${isSelected ? 'selected' : ''} ${isLive ? 'live' : 'stale'} ${isOutlier ? 'outlier' : ''}" data-device-id="${escapeHtml(device.deviceId)}">
                     <span class="sensor-star"><svg width="14" height="14" viewBox="0 0 24 24" fill="${isSelected ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg></span>
                     <div class="sensor-info">
-                        <div class="sensor-name">${escapeHtml(name)}${deploymentLabel ? `<span class="sensor-deployment-badge ${deploymentClass}">${deploymentLabel}</span>` : ''}${swarmBadgeHtml}${outlierHtml}</div>
+                        <div class="sensor-name">${escapeHtml(name)}${deploymentLabel ? `<span class="sensor-deployment-badge ${escapeHtml(deploymentClass)}">${escapeHtml(deploymentLabel)}</span>` : ''}${swarmBadgeHtml}${outlierHtml}</div>
                         <div class="sensor-location">${escapeHtml(location)}${lastSeenText ? ` · ${lastSeenText}` : ''}</div>
                     </div>
                     <div class="sensor-reading">
-                        <div class="sensor-temp">${temp}</div>
-                        ${humidity ? `<div class="sensor-humidity">${humidity}</div>` : ''}
+                        <div class="sensor-temp">${escapeHtml(temp)}</div>
+                        ${humidity ? `<div class="sensor-humidity">${escapeHtml(humidity)}</div>` : ''}
                     </div>
                 </div>
             `;
@@ -7663,9 +7649,9 @@ class Respiro {
             let content;
             if (!data.found) {
                 content = `
-                    <div style="min-width: 200px;">
+                    <div class="region-popup" style="min-width: 200px;">
                         <strong>No Region Data</strong><br>
-                        <small style="color: #666;">
+                        <small style="color: var(--text-muted);">
                             No region boundary at this location.<br>
                             Lat: ${latlng.lat.toFixed(4)}, Lng: ${latlng.lng.toFixed(4)}
                         </small>
@@ -7673,12 +7659,12 @@ class Respiro {
                 `;
             } else if (!data.data) {
                 content = `
-                    <div style="min-width: 200px;">
-                        <strong>${escapeHtml(data.name)}</strong><br>
-                        <small style="color: #888;">${escapeHtml(data.region_id)}</small><br><br>
-                        <span style="color: #c00;">No sensor data</span><br>
+                    <div class="region-popup" style="min-width: 200px;">
+                        <strong class="region-popup-title">${escapeHtml(data.name)}</strong><br>
+                        <small style="color: var(--text-muted);">${escapeHtml(data.region_id)}</small><br><br>
+                        <span style="color: #B33A3A;">No sensor data</span><br>
                         <small>No sensors have reported ${metric} readings in this region.</small><br><br>
-                        <small style="color: #666;">
+                        <small style="color: var(--text-muted);">
                             ADM Level: ${data.admin_level}<br>
                             Click location: ${latlng.lat.toFixed(4)}, ${latlng.lng.toFixed(4)}
                         </small>
@@ -7691,12 +7677,12 @@ class Respiro {
                 // Build device list HTML - use lazy loading link instead of inline data
                 const sensorCount = d.sensor_count || 0;
                 const deviceListHtml = `
-                    <hr style="margin: 8px 0; border: none; border-top: 1px solid #ddd;">
+                    <hr>
                     <div id="regionDeviceList" style="font-size: 11px;">
-                        <a href="#" id="loadRegionDevices" style="color: #3498db; text-decoration: none;"
+                        <a href="#" id="loadRegionDevices" style="color: var(--accent-color); text-decoration: none;"
                            data-region="${escapeHtml(data.region_id)}"
                            data-metric="${escapeHtml(metric)}"
-                           data-deployment="${data.deployment_filter}"
+                           data-deployment="${escapeHtml(data.deployment_filter)}"
                            data-range="${data.time_window}"
                            data-unit="${escapeHtml(data.unit)}">
                             Show ${sensorCount} contributing sensor${sensorCount !== 1 ? 's' : ''}...
@@ -7712,28 +7698,28 @@ class Respiro {
                                         data.time_window === '24h' ? '24 hours' : data.time_window;
 
                 content = `
-                    <div style="min-width: 220px; max-height: 350px; overflow-y: auto;">
-                        <strong>${escapeHtml(data.name)}</strong><br>
-                        <small style="color: #888;">${escapeHtml(data.region_id)}</small>
-                        ${data.is_historical ? '<br><small style="color: #e67e22;">⏱ Historical view</small>' : ''}
-                        <hr style="margin: 8px 0; border: none; border-top: 1px solid #ddd;">
+                    <div class="region-popup" style="min-width: 220px; max-height: 350px; overflow-y: auto;">
+                        <strong class="region-popup-title">${escapeHtml(data.name)}</strong><br>
+                        <small style="color: var(--text-muted);">${escapeHtml(data.region_id)}</small>
+                        ${data.is_historical ? '<br><small style="color: #D4A017;">⏱ Historical view</small>' : ''}
+                        <hr>
                         <table style="width: 100%; font-size: 13px;">
                             <tr>
-                                <td style="color: #666;">${timeWindowLabel} Average</td>
+                                <td style="color: var(--text-muted);">${timeWindowLabel} Average</td>
                                 <td style="text-align: right; font-size: 16px;"><strong>${d.avg.toFixed(1)}${escapeHtml(data.unit)}</strong></td>
                             </tr>
                             <tr>
-                                <td style="color: #666;">${timeWindowLabel} Min / Max</td>
+                                <td style="color: var(--text-muted);">${timeWindowLabel} Min / Max</td>
                                 <td style="text-align: right;">${d.min.toFixed(1)} / ${d.max.toFixed(1)}${escapeHtml(data.unit)}</td>
                             </tr>
                             <tr>
-                                <td style="color: #666;">Sensors</td>
+                                <td style="color: var(--text-muted);">Sensors</td>
                                 <td style="text-align: right;">${d.sensor_count}</td>
                             </tr>
                         </table>
                         ${deviceListHtml}
-                        <hr style="margin: 8px 0; border: none; border-top: 1px solid #ddd;">
-                        <small style="color: #666;">
+                        <hr>
+                        <small style="color: var(--text-muted);">
                             ADM Level: ${data.admin_level}<br>
                             ${data.is_historical ? 'Historical query' : `Last updated: ${data.precomputed_at ? (() => { const d = new Date(data.precomputed_at); return d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0'); })() : 'unknown'}`}
                         </small>
@@ -7751,7 +7737,8 @@ class Respiro {
                 const loadLink = document.getElementById('loadRegionDevices');
                 if (loadLink) {
                     loadLink.addEventListener('click', async (e) => {
-                        e.preventDefault();
+                        // The link is replaced below, so Leaflet would read the click as one on the map and close the popup
+                        L.DomEvent.stop(e);
                         const container = document.getElementById('regionDeviceList');
                         const regionId = loadLink.dataset.region;
                         const metricParam = loadLink.dataset.metric;
@@ -7759,7 +7746,7 @@ class Respiro {
                         const rangeParam = loadLink.dataset.range;
                         const unitParam = loadLink.dataset.unit;
 
-                        container.innerHTML = '<span style="color: #888;">Loading sensors...</span>';
+                        container.innerHTML = '<span style="color: var(--text-muted);">Loading sensors...</span>';
 
                         try {
                             const resp = await fetch(`/api/regions/devices?region=${regionId}&metric=${metricParam}&deployment=${deploymentParam}&range=${rangeParam}`);
@@ -7773,20 +7760,20 @@ class Respiro {
                                     const displayName = name !== deviceId ? name : shortId;
                                     const hwInfo = `${this.formatBoardModel(dev.board_model)} / ${dev.sensor_model || 'Unknown'}`;
                                     return `<tr>
-                                        <td style="padding: 2px 0; font-size: 12px;" title="${escapeHtml(deviceId)}">${escapeHtml(displayName)}<br><span style="color: #999; font-size: 10px;">${escapeHtml(hwInfo)}</span></td>
+                                        <td style="padding: 2px 0; font-size: 12px;" title="${escapeHtml(deviceId)}">${escapeHtml(displayName)}<br><span style="color: var(--text-muted); font-size: 10px;">${escapeHtml(hwInfo)}</span></td>
                                         <td style="padding: 2px 0; text-align: right; font-size: 12px; vertical-align: top;">${dev.avg_value.toFixed(1)}${escapeHtml(unitParam)}</td>
                                     </tr>`;
                                 }).join('');
 
                                 container.innerHTML = `
-                                    <div style="color: #666; margin-bottom: 4px;">Contributing Sensors:</div>
+                                    <div style="color: var(--text-muted); margin-bottom: 4px;">Contributing Sensors:</div>
                                     <table style="width: 100%;">${rows}</table>
                                 `;
                             } else {
-                                container.innerHTML = '<span style="color: #888;">No sensors found</span>';
+                                container.innerHTML = '<span style="color: var(--text-muted);">No sensors found</span>';
                             }
                         } catch (err) {
-                            container.innerHTML = `<span style="color: #c00;">Failed to load sensors</span>`;
+                            container.innerHTML = `<span style="color: #B33A3A;">Failed to load sensors</span>`;
                         }
                     });
                 }
@@ -7796,7 +7783,7 @@ class Respiro {
             console.error('Error fetching region info:', error);
             L.popup()
                 .setLatLng(latlng)
-                .setContent(`<div style="color: red;">Error loading region info<br><small>${escapeHtml(error.message)}</small></div>`)
+                .setContent(`<div style="color: #B33A3A;">Error loading region info<br><small>${escapeHtml(error.message)}</small></div>`)
                 .openOn(this.map);
         }
     }
@@ -9697,9 +9684,9 @@ class Respiro {
                 const details = detailsFormatter(region);
                 const scoreDisplay = region.score !== null ? region.score : '-';
                 itemsHtml += `
-                    <div class="leaderboard-item" data-lat="${region.lat}" data-lon="${region.lon}" style="cursor: pointer;" title="${details}">
+                    <div class="leaderboard-item" data-lat="${region.lat}" data-lon="${region.lon}" style="cursor: pointer;" title="${escapeHtml(details)}">
                         <span class="leaderboard-rank">#${index + 1}</span>
-                        <span class="leaderboard-region">${formattedRegion}<span style="opacity: 0.6; margin-left: 3px;">(${countryCode})</span></span>
+                        <span class="leaderboard-region">${escapeHtml(formattedRegion)}<span style="opacity: 0.6; margin-left: 3px;">(${escapeHtml(countryCode)})</span></span>
                         <span class="leaderboard-count" style="font-weight: 600;">${scoreDisplay}</span>
                     </div>
                 `;
@@ -9725,7 +9712,7 @@ class Respiro {
                 itemsHtml += `
                     <div class="leaderboard-item" data-lat="${region.lat}" data-lon="${region.lon}" style="cursor: pointer;">
                         <span class="leaderboard-rank">#${index + 1}</span>
-                        <span class="leaderboard-region">${formattedRegion}<span style="opacity: 0.6; margin-left: 3px;">(${countryCode})</span></span>
+                        <span class="leaderboard-region">${escapeHtml(formattedRegion)}<span style="opacity: 0.6; margin-left: 3px;">(${escapeHtml(countryCode)})</span></span>
                         <span class="leaderboard-count">${valueDisplay}</span>
                     </div>
                 `;
@@ -9971,7 +9958,7 @@ class Respiro {
         const displayName = sensor.name || sensor.deviceId;
         let html = `<div class="info-window-title">
             ${escapeHtml(displayName)}
-            <div style="font-size: 9px; color: #888; font-weight: normal; margin-top: 2px;">ID: ${escapeHtml(sensor.deviceId)}</div>
+            <div style="font-size: 9px; color: var(--text-muted); font-weight: normal; margin-top: 2px;">ID: ${escapeHtml(sensor.deviceId)}</div>
         </div>`;
         html += `<div class="info-window-content" style="display: flex; flex-direction: column; gap: 0;">`;
 
@@ -9987,7 +9974,7 @@ class Respiro {
                 const trend = data.trend ? ` ${this.getTrendArrow(data.trend)}` : '';
                 const chartId = `mini-chart-${sensor.deviceId}-${idx}`;
                 html += `<div style="display: flex; align-items: center; gap: 8px; margin: 0; padding: 2px 0;">
-                    <div style="flex: 1;"><strong>${escapeHtml(this.formatSensorType(type))}:</strong> ${escapeHtml(value)}${escapeHtml(unit)}${trend}</div>
+                    <div style="flex: 1;"><strong>${escapeHtml(this.formatSensorType(type))}:</strong> <span class="popup-value">${escapeHtml(value)}${escapeHtml(unit)}${trend}</span></div>
                     <canvas id="${escapeHtml(chartId)}" width="60" height="20" style="width: 60px; height: 20px;"></canvas>
                 </div>`;
             });
@@ -9995,7 +9982,7 @@ class Respiro {
         }
 
         // Device info section - smaller, at bottom, tight spacing
-        html += `<div style="font-size: 10px; border-top: 1px solid #eee; padding-top: 6px; line-height: 1.2;">`;
+        html += `<div style="font-size: 10px; border-top: 1px solid var(--border-color); padding-top: 6px; line-height: 1.2;">`;
 
         // Location
         const location = this.getLocationString(sensor);
@@ -10006,7 +9993,7 @@ class Respiro {
             const envDisplay = sensor.deployment_type.charAt(0).toUpperCase() + sensor.deployment_type.slice(1).toLowerCase();
             const sourceLabel = sensor.deployment_type_source === 'manual' ? ' (manual)' :
                                sensor.deployment_type_source === 'inferred' ? ' (auto)' : '';
-            html += `<p style="margin: 0;"><strong>Deployment:</strong> ${envDisplay}${sourceLabel}</p>`;
+            html += `<p style="margin: 0;"><strong>Deployment:</strong> ${escapeHtml(envDisplay)}${sourceLabel}</p>`;
         }
 
         // Node info and documentation link
@@ -10015,7 +10002,7 @@ class Respiro {
                 html += `<p style="margin: 0;"><strong>Setup:</strong> ${escapeHtml(sensor.node_info)}</p>`;
             }
             if (isWebLink(sensor.node_info_url)) {
-                html += `<p style="margin: 0;"><a href="${escapeHtml(sensor.node_info_url)}" target="_blank" rel="noopener" style="color: #60a5fa; text-decoration: none;">View sensor documentation</a></p>`;
+                html += `<p style="margin: 0;"><a href="${escapeHtml(sensor.node_info_url)}" target="_blank" rel="noopener" style="color: var(--accent-color); text-decoration: none;">View sensor documentation</a></p>`;
             }
         }
 
@@ -10047,7 +10034,7 @@ class Respiro {
         // Show last updated time
         if (sensor.lastUpdated) {
             const timeAgo = this.getTimeAgo(sensor.lastUpdated);
-            html += `<p style="margin: 0; color: #888;"><strong>Updated:</strong> ${timeAgo}</p>`;
+            html += `<p style="margin: 0; color: var(--text-muted);"><strong>Updated:</strong> ${timeAgo}</p>`;
         }
 
         html += `</div>`;
@@ -10155,7 +10142,7 @@ class Respiro {
                 itemsHtml += `
                     <div class="leaderboard-item" data-lat="${region.lat}" data-lon="${region.lon}" style="cursor: pointer;">
                         <span class="leaderboard-rank ${rankClass}">#${index + 1}</span>
-                        <span class="leaderboard-region" title="Click to view ${fullName}">${formattedRegion}<span style="opacity: 0.6; margin-left: 4px;">${countryDisplay}</span></span>
+                        <span class="leaderboard-region" title="Click to view ${escapeHtml(fullName)}">${escapeHtml(formattedRegion)}<span style="opacity: 0.6; margin-left: 4px;">${escapeHtml(countryDisplay)}</span></span>
                         <span class="leaderboard-count">${count}</span>
                     </div>
                 `;
@@ -11306,7 +11293,7 @@ class Respiro {
             }
             html += '</tbody></table>';
         } else if (data.clickhouse && data.clickhouse.error) {
-            html += `<div style="color:var(--danger);padding:8px">${data.clickhouse.error}</div>`;
+            html += `<div style="color:var(--danger);padding:8px">${escapeHtml(data.clickhouse.error)}</div>`;
         }
 
         // Archives section
@@ -12098,7 +12085,7 @@ class Respiro {
                     </div>
                 </div>
                 <div class="sensor-badges" style="margin: 8px 0;">
-                    <span class="deployment-badge ${deployClass}">${deployIcon}${deployLabel}</span>
+                    <span class="deployment-badge ${escapeHtml(deployClass)}">${deployIcon}${escapeHtml(deployLabel)}</span>
                     ${sourceBadge}
                     ${warningBadge}
                 </div>
@@ -13127,7 +13114,7 @@ class Respiro {
                         <div class="epaper-status-name">${escapeHtml(name)}</div>
                         <div class="epaper-status-location">${escapeHtml(location)}</div>
                         <div class="sensor-badges">
-                            <span class="deployment-badge ${deployClass}">${deployIcon}${deployLabel}</span>
+                            <span class="deployment-badge ${escapeHtml(deployClass)}">${deployIcon}${escapeHtml(deployLabel)}</span>
                             ${sourceBadge}
                             ${warningBadge}
                         </div>
