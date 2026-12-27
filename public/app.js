@@ -1244,7 +1244,7 @@ class DetailsSidebar {
                         ${hwInfo ? `<span class="contributing-sensor-hw">${this.escapeHtml(hwInfo)}</span>` : ''}
                     </div>
                     <div class="contributing-sensor-value">
-                        <span class="contributing-sensor-reading" style="color: ${sensorColor}">${sensor.value == null ? 'No live reading' : sensor.value.toFixed(decimals) + config.unit}</span>
+                        <span class="contributing-sensor-reading" style="color: ${sensorColor}">${sensor.value == null ? 'No live reading' : sensor.value.toFixed(decimals) + this.escapeHtml(config.unit)}</span>
                         ${sensor.value == null ? '' : `<span class="contributing-sensor-diff ${diffClass}">${diffSign}${diff.toFixed(decimals)} from avg</span>`}
                     </div>
                 </div>
@@ -1320,7 +1320,7 @@ class DetailsSidebar {
                             ${staleInfo}
                         </div>
                         <div class="contributing-sensor-value">
-                            <span class="contributing-sensor-reading${isStale ? ' stale-text' : ''}" style="color: ${isStale ? '#64748b' : sensorColor}">${sensor.value?.toFixed(decimals) ?? '--'}${config.unit}</span>
+                            <span class="contributing-sensor-reading${isStale ? ' stale-text' : ''}" style="color: ${isStale ? '#64748b' : sensorColor}">${sensor.value?.toFixed(decimals) ?? '--'}${this.escapeHtml(config.unit)}</span>
                             ${!isStale ? `<span class="contributing-sensor-diff ${diffClass}">${diffSign}${diff.toFixed(decimals)} from avg</span>` : ''}
                         </div>
                     </div>
@@ -12520,7 +12520,7 @@ class Respiro {
                 <span class="swarm-prompt-text">
                     <strong>Almost there!</strong> ${needed} more sensor${needed > 1 ? 's' : ''} needed in your ~10km area for peer verification.
                 </span>
-                <a href="#" class="swarm-prompt-link" onclick="window.open('https://github.com/wesense-earth', '_blank'); return false;">Learn more</a>
+                <a href="https://docs.wesense.earth/architecture/data-quality#peer-verification" class="swarm-prompt-link" target="_blank" rel="noopener">Learn more</a>
             `;
         } else if (maxSwarmSize >= 1) {
             // Solo sensor - education
