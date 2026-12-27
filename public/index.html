@@ -3156,6 +3156,25 @@
             gap: 6px;
         }
 
+        .empty-my-sensors {
+            display: inline-block;
+            margin-top: 16px;
+            color: var(--accent-color);
+            font-size: var(--font-base);
+        }
+
+        .hero-my-sensors {
+            align-self: flex-start;
+            color: #B7E4C7;
+            font-size: var(--font-sm);
+            font-weight: 500;
+            text-decoration: none;
+        }
+
+        .hero-my-sensors:hover {
+            text-decoration: underline;
+        }
+
         .location-settings-btn {
             background: rgba(255, 255, 255, 0.1);
             border: 1px solid rgba(255, 255, 255, 0.15);
@@ -8087,7 +8106,6 @@
             <a href="https://wesense.earth/#vision">Vision</a>
             <a href="https://wesense.earth/#roadmap">Roadmap</a>
             <a href="https://wesense.earth/#contribute">Contribute</a>
-            <a href="/my-sensors.html">My sensors</a>
             <a href="/flasher">Flasher</a>
             <a href="https://docs.wesense.earth">Docs</a>
         </div>
@@ -8463,6 +8481,7 @@
                                 </svg>
                                 <span class="swarm-toggle-count" id="heroSwarmCount">1 + 5</span>
                             </button>
+                            <a class="hero-my-sensors" href="/my-sensors.html" title="Send commands to the sensors you own">My sensors &rarr;</a>
                             <div class="location-row">
                                 <button class="location-selector" id="locationSelector">
                                     <span class="location-name" id="dashboardLocationName">Home</span>
@@ -8919,6 +8938,7 @@
                         <h3>No Sensors Selected</h3>
                         <p>Add sensors to monitor on your dashboard.</p>
                         <button class="empty-state-btn" id="emptyStateAddBtn">Add Sensors</button>
+                        <p><a class="empty-my-sensors" href="/my-sensors.html">My sensors: send commands to the ones you own</a></p>
                     </div>
                 </div>
 
