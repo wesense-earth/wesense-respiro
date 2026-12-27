@@ -120,8 +120,14 @@ function metricSensors(sensors, type, source) {
         value: listReadings([sensor]).find(r => r.type === type)?.value ?? null,
         isIndoor: (sensor.deployment_type || '').toLowerCase() === 'indoor',
         boardModel: sensor.board_model || null,
+        firmwareVersion: sensor.firmware_version || null,
         sensorModel: sensor.readings[type].sensor_model || null
     }));
+}
+
+// The board and the firmware it runs, as the side panels label them
+function boardLabels(sensor) {
+    return [sensor.boardModel, sensor.firmwareVersion && `Firmware ${sensor.firmwareVersion}`].filter(Boolean);
 }
 
 // Sensor names, notes, units and links come from anyone on the network: escape them before they
@@ -1240,8 +1246,7 @@ class DetailsSidebar {
             const canvasId = `sensorSparkline_${sensor.id.replace(/[^a-zA-Z0-9]/g, '_')}`;
 
             // Build hardware info line
-            const hwParts = [];
-            if (sensor.boardModel) hwParts.push(sensor.boardModel);
+            const hwParts = boardLabels(sensor);
             if (sensor.sensorModel) hwParts.push(sensor.sensorModel);
             const hwInfo = hwParts.length > 0 ? hwParts.join(' / ') : null;
 
@@ -2747,8 +2752,7 @@ class RoomDetailsSidebar {
             });
 
             // Build hardware info chips
-            const hwChips = [];
-            if (sensor.boardModel) hwChips.push(`<span class="hw-chip">${escapeHtml(sensor.boardModel)}</span>`);
+            const hwChips = boardLabels(sensor).map(label => `<span class="hw-chip">${escapeHtml(label)}</span>`);
             const sensorModels = sensor.sensorModels || {};
             for (const [type, model] of Object.entries(sensorModels)) {
                 if (model) {
@@ -13275,6 +13279,7 @@ class Respiro {
                         voc: null,
                         pressure: null,
                         boardModel: sensor.board_model || null,
+                        firmwareVersion: sensor.firmware_version || null,
                         sensorModels: {},  // Per-reading-type sensor models
                         lastUpdate: null,      // Most recent FRESH reading timestamp
                         lastSeenTimestamp: null, // Most recent ANY reading timestamp (for removal logic)
@@ -13399,6 +13404,7 @@ class Respiro {
                         voc: null,
                         pressure: null,
                         boardModel: sensor.board_model || null,
+                        firmwareVersion: sensor.firmware_version || null,
                         sensorModels: {},
                         lastUpdate: null,
                         lastSeenTimestamp: null,
@@ -13418,6 +13424,7 @@ class Respiro {
                 areaSensor.voc = outdoorSensor.voc;
                 areaSensor.pressure = outdoorSensor.pressure;
                 areaSensor.boardModel = outdoorSensor.boardModel;
+                areaSensor.firmwareVersion = outdoorSensor.firmwareVersion;
                 areaSensor.sensorModels = { ...outdoorSensor.sensorModels };
                 areaSensor.lastUpdate = outdoorSensor.lastUpdate;
                 areaSensor.lastSeenTimestamp = outdoorSensor.lastSeenTimestamp;
@@ -13489,6 +13496,7 @@ class Respiro {
                         pm25: null,
                         pm10: null,
                         boardModel: sensor.board_model || null,
+                        firmwareVersion: sensor.firmware_version || null,
                         sensorModels: {},
                         lastUpdate: null,
                         lastSeenTimestamp: null,

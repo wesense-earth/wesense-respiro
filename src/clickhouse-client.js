@@ -126,7 +126,8 @@ class ClickHouseClient {
                     argMaxMerge(deployment_location) as deployment_location,
                     argMaxMerge(node_info) as node_info,
                     argMaxMerge(node_info_url) as node_info_url,
-                    argMaxMerge(lora_radio) as lora_radio
+                    argMaxMerge(lora_radio) as lora_radio,
+                    argMaxMerge(firmware_version) as firmware_version
                 FROM wesense.sensor_latest
                 ${deviceIds ? 'WHERE device_id IN {deviceIds:Array(String)}' : ''}
                 GROUP BY device_id, reading_type
@@ -163,6 +164,7 @@ class ClickHouseClient {
                         geo_subdivision: row.geo_subdivision,
                         node_name: row.node_name || types?.classified_node_name || '',
                         board_model: row.board_model,
+                        firmware_version: row.firmware_version,
                         data_source: row.data_source,
                         deployment_location: row.deployment_location,
                         deployment_type: types?.deployment_type || '',
