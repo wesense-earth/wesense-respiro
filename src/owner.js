@@ -94,6 +94,8 @@ const KEPT_MS = 3600000;   // how long an answer can still be asked for
 const HELD_LIMIT = 100;    // commands listened for at once, each on its own broker connection
 const held = new Map();    // by ticket: { reply, waiting, at }
 const sent = new Set();    // signatures of commands taken lately
+const FRESH_MS = 600000;   // a board obeys nothing signed further than this from now
+const STARTED = Date.now();
 let listening = 0;
 
 // Whether a message on the reply topic answers this command. Boards name the command in the reply.
@@ -109,7 +111,11 @@ function answers(payload, path) {
 // Publishes one signed command. Resolves with the board's reply, or after 15 s with a ticket to
 // ask for it by: a sleeping board gets the command from the broker and answers when it wakes.
 async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldMs = HELD_MS, noteMs = 1500 } = {}) {
-    const [signature, , path] = message.split(' ');
+    const [signature, counter, path] = message.split(' ');
+    // `sent` is forgotten after an hour or a restart, so nothing from before those is taken
+    if (Math.abs(Date.now() - counter) > FRESH_MS || counter < STARTED) {
+        throw new BadRequest('That command was signed too long ago, or the clock that signed it is wrong. Send it again.');
+    }
     // Anyone who can watch the broker sees a signed command, so sending it again must not get
     // them its answer. The ticket is for the same reason not anything that goes over the broker.
     if (sent.has(signature)) throw new BadRequest('That command has already been sent.');
@@ -119,6 +125,7 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
     const ticket = crypto.randomBytes(32).toString('hex');
     const entry = { reply: null, waiting: true };
     let client, timer;
+    let published = false;
     let answered;
     try {
         client = await open();
@@ -136,12 +143,13 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
             timer = setTimeout(resolve, heldMs);
         });
         await client.subscribeAsync(`${topic}/status/command`);
+        published = true;   // from here it may be on the broker, whatever happens next
         await client.publishAsync(`${topic}/signed`, message, { qos: 1 });
     } catch (e) {
         clearTimeout(timer);
         client?.end(true);
         listening--;
-        sent.delete(signature);
+        if (!published) sent.delete(signature);
         throw e;
     }
     held.set(ticket, entry);

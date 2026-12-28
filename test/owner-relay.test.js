@@ -9,7 +9,8 @@ const MAC = 'b8f862d9201c';   // the MAC of the board in TOPIC
 const owner = crypto.generateKeyPairSync('ed25519');
 const ownerHex = Buffer.from(owner.publicKey.export({ format: 'jwk' }).x, 'base64url').toString('hex');
 const REPLIES = `${TOPIC}/status/command`;
-const command = (counter, key = owner.privateKey) => {
+const signedAt = Date.now() + 1000;
+const command = (n, key = owner.privateKey, counter = signedAt + n) => {
     const body = `${counter} system/status `;
     return `${crypto.sign(null, Buffer.from(`wesense-command\n${MAC}\n${body}`), key).toString('hex')} ${body}`;
 };
@@ -63,4 +64,12 @@ test('a command the owner did not sign is neither sent nor listened for', async 
     await assert.rejects(relay(TOPIC, command(3, stranger), { open: async () => client, noteMs: 20 }), /not signed/);
     assert.equal(client.published, 0);
     assert.ok(client.ended);
+});
+
+test('an old command is not taken, nor one that may already be on the broker', async () => {
+    await assert.rejects(relay(TOPIC, command(0, owner.privateKey, Date.now() - 700000), { open: async () => broker() }), /too long ago/);
+    const failing = broker();
+    failing.publishAsync = async () => { throw new Error('lost the broker'); };
+    await assert.rejects(relay(TOPIC, command(4), { open: async () => failing }), /lost the broker/);
+    await assert.rejects(relay(TOPIC, command(4), { open: async () => broker() }), /already been sent/);
 });
