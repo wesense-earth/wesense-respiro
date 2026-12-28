@@ -664,7 +664,7 @@ app.use(compression({
     }
 }));
 app.use(express.json());
-ownerRoutes(app, process.env.OWNER_MQTT_URL);
+ownerRoutes(app);
 
 // Serve vector tiles from PMTiles archive as individual tile responses.
 // Reverse proxies (nginx/SWAG/Caddy) corrupt PMTiles HTTP range requests by
