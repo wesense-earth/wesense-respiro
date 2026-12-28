@@ -664,7 +664,7 @@ app.use(compression({
     }
 }));
 app.use(express.json());
-ownerRoutes(app);
+ownerRoutes(app, (ids) => clickHouseClient.queryLatestSensors('all', ids));
 
 // Serve vector tiles from PMTiles archive as individual tile responses.
 // Reverse proxies (nginx/SWAG/Caddy) corrupt PMTiles HTTP range requests by
