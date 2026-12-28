@@ -1,16 +1,26 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { EventEmitter } = require('node:events');
+const crypto = require('node:crypto');
 const { relay, heldReply } = require('../src/owner');
 
 const TOPIC = 'wesense/v2/wifi/nz/auk/office_1c20d962f8b8';
-const command = (digit) => `${digit.repeat(128)} 1 system/status `;
+const MAC = 'b8f862d9201c';   // the MAC of the board in TOPIC
+const owner = crypto.generateKeyPairSync('ed25519');
+const ownerHex = Buffer.from(owner.publicKey.export({ format: 'jwk' }).x, 'base64url').toString('hex');
+const command = (counter, key = owner.privateKey) => {
+    const body = `${counter} system/status `;
+    return `${crypto.sign(null, Buffer.from(`wesense-command\n${MAC}\n${body}`), key).toString('hex')} ${body}`;
+};
 const reply = (name) => Buffer.from(JSON.stringify({ command: name, status: 'SUCCESS', message: 'ok' }));
 
 function broker() {
     const client = new EventEmitter();
-    client.subscribeAsync = async () => {};
-    client.publishAsync = async () => {};
+    client.published = 0;
+    client.subscribeAsync = async (filter) => {
+        if (filter.startsWith('wesense/own/')) setImmediate(() => client.emit('message', `wesense/own/${ownerHex}/${MAC}`, Buffer.from('{}'), { retain: true }));
+    };
+    client.publishAsync = async () => { client.published++; };
     client.end = () => { client.ended = true; };
     return client;
 }
@@ -18,8 +28,8 @@ const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 test('a board that answers after the request has returned is still heard', async () => {
     const client = broker();
-    const sent = await relay(TOPIC, command('a'), { open: async () => client, quickMs: 5, heldMs: 1000 });
-    assert.deepStrictEqual(sent, { reply: null, ticket: 'a'.repeat(128) });
+    const sent = await relay(TOPIC, command(1), { open: async () => client, quickMs: 5, heldMs: 1000 });
+    assert.deepStrictEqual(sent, { reply: null, ticket: command(1).slice(0, 128) });
     assert.deepStrictEqual(heldReply(sent.ticket), { reply: null, waiting: true });
     client.emit('message', '', reply('system/restart'), { retain: false });   // another command's answer
     client.emit('message', '', reply('system/status'), { retain: true });     // an old one
@@ -32,8 +42,16 @@ test('a board that answers after the request has returned is still heard', async
 
 test('a board that never answers is given up on', async () => {
     const client = broker();
-    const sent = await relay(TOPIC, command('b'), { open: async () => client, quickMs: 5, heldMs: 20 });
+    const sent = await relay(TOPIC, command(2), { open: async () => client, quickMs: 5, heldMs: 20 });
     await later(30);
     assert.ok(client.ended);
     assert.ok(!heldReply(sent.ticket).waiting);
+});
+
+test('a command the owner did not sign is neither sent nor listened for', async () => {
+    const client = broker();
+    const stranger = crypto.generateKeyPairSync('ed25519').privateKey;
+    await assert.rejects(relay(TOPIC, command(3, stranger), { open: async () => client, noteMs: 20 }), /not signed/);
+    assert.equal(client.published, 0);
+    assert.ok(client.ended);
 });

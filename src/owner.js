@@ -2,6 +2,7 @@
 // owner's browser and checked by the board, so this server holds no keys and no list of owners.
 const mqtt = require('mqtt');
 const fs = require('fs');
+const crypto = require('crypto');
 
 const TOPIC = /^wesense\/v2\/wifi\/[a-z]{2}\/[a-z0-9-]+\/[^/+#\x00-\x1f]*_([0-9a-f]{12}|[0-9a-f]{16})$/;
 const SIGNED = /^[0-9a-f]{128} [0-9]{1,15} (system|device|sensor)(\/[a-z0-9_]+){1,2} [^\x00-\x1f]{0,900}$/;
@@ -105,15 +106,19 @@ function answers(payload, path) {
 
 // Publishes one signed command. Resolves with the board's reply, or after 15 s with a ticket to
 // ask for it by: a sleeping board gets the command from the broker and answers when it wakes.
-async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldMs = HELD_MS } = {}) {
+async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldMs = HELD_MS, noteMs = 1500 } = {}) {
+    const [ticket, , path] = message.split(' ');
+    if (held.get(ticket)?.waiting) return { reply: null, ticket };   // already sent and listened for
     if (listening >= HELD_LIMIT) throw new Busy();
     listening++;
-    const [ticket, , path] = message.split(' ');
     const entry = { reply: null, waiting: true };
     let client, timer;
     let answered;
     try {
         client = await open();
+        if (!await fromItsOwner(client, topic, message, noteMs)) {
+            throw new BadRequest('That command is not signed by the key this board says it has. Check the key.');
+        }
         answered = new Promise((resolve) => {
             client.on('message', (_, payload, packet) => {
                 const text = payload.toString().slice(0, 4000);
@@ -141,6 +146,32 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
     });
     await Promise.race([answered, new Promise((resolve) => setTimeout(resolve, quickMs).unref())]);
     return entry.reply === null ? { reply: null, ticket } : { reply: entry.reply };
+}
+
+// Whether the owner a board says it has signed this command. Boards say so in a retained note at
+// wesense/own/<owner public key>/<MAC>, and sign-check against that MAC (src/owner_command.h).
+async function fromItsOwner(client, topic, message, noteMs) {
+    const mac = deviceId(topic).slice(-12);
+    const signature = Buffer.from(message.slice(0, 128), 'hex');
+    const signed = Buffer.from(`wesense-command\n${mac}\n${message.slice(129)}`);
+    const filter = `wesense/own/+/${mac}`;
+    let timer, heard;
+    const found = new Promise((resolve) => {
+        heard = (note) => {
+            const [, , owner, about] = note.split('/');
+            if (about !== mac || !/^[0-9a-f]{64}$/.test(owner)) return;
+            const key = crypto.createPublicKey({ format: 'jwk',
+                key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(owner, 'hex').toString('base64url') } });
+            if (crypto.verify(null, signed, key, signature)) resolve(true);
+        };
+        client.on('message', heard);
+        timer = setTimeout(resolve, noteMs, false);   // the notes are retained, so they arrive at once
+    });
+    await client.subscribeAsync(filter);
+    const owned = await found;
+    clearTimeout(timer);
+    client.off('message', heard);
+    return owned;
 }
 
 const heldReply = (ticket) => {
