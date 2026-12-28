@@ -8,6 +8,7 @@ const TOPIC = 'wesense/v2/wifi/nz/auk/office_1c20d962f8b8';
 const MAC = 'b8f862d9201c';   // the MAC of the board in TOPIC
 const owner = crypto.generateKeyPairSync('ed25519');
 const ownerHex = Buffer.from(owner.publicKey.export({ format: 'jwk' }).x, 'base64url').toString('hex');
+const REPLIES = `${TOPIC}/status/command`;
 const command = (counter, key = owner.privateKey) => {
     const body = `${counter} system/status `;
     return `${crypto.sign(null, Buffer.from(`wesense-command\n${MAC}\n${body}`), key).toString('hex')} ${body}`;
@@ -21,6 +22,7 @@ function broker() {
         if (filter.startsWith('wesense/own/')) setImmediate(() => client.emit('message', `wesense/own/${ownerHex}/${MAC}`, Buffer.from('{}'), { retain: true }));
     };
     client.publishAsync = async () => { client.published++; };
+    client.unsubscribeAsync = async () => {};
     client.end = () => { client.ended = true; };
     return client;
 }
@@ -30,13 +32,16 @@ test('a board that answers after the request has returned is still heard', async
     const client = broker();
     const sent = await relay(TOPIC, command(1), { open: async () => client, quickMs: 5, heldMs: 1000 });
     assert.deepStrictEqual(sent, { reply: null, ticket: command(1).slice(0, 128) });
-    assert.deepStrictEqual(heldReply(sent.ticket), { reply: null, waiting: true });
-    client.emit('message', '', reply('system/restart'), { retain: false });   // another command's answer
-    client.emit('message', '', reply('system/status'), { retain: true });     // an old one
+    assert.deepStrictEqual(heldReply(sent.ticket), { reply: null, waiting: true, at: undefined });
+    client.emit('message', REPLIES, reply('system/restart'), { retain: false });   // another command's answer
+    client.emit('message', 'wesense/v2/wifi/nz/auk/other_1c20d962f8b8/status/command', reply('system/status'), { retain: false });
+    client.emit('message', REPLIES, reply('system/status'), { retain: true });     // an old one
     assert.equal(heldReply(sent.ticket).reply, null);
-    client.emit('message', '', reply('system/status'), { retain: false });
+    client.emit('message', REPLIES, reply('system/status'), { retain: false });
     await later(1);
-    assert.deepStrictEqual(heldReply(sent.ticket), { reply: String(reply('system/status')), waiting: false });
+    const { at, ...kept } = heldReply(sent.ticket);
+    assert.deepStrictEqual(kept, { reply: String(reply('system/status')), waiting: false });
+    assert.ok(at <= Date.now());
     assert.ok(client.ended);
 });
 

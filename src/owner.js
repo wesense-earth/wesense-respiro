@@ -90,6 +90,7 @@ async function listBoards(owner) {
 
 const QUICK_MS = 15000;    // how long the request that sends a command waits
 const HELD_MS = 360000;    // how long the station listens: a sleeping board wakes every 5 minutes
+const KEPT_MS = 3600000;   // how long an answer can still be asked for
 const HELD_LIMIT = 100;    // commands listened for at once, each on its own broker connection
 const held = new Map();    // by the command's signature: { reply, waiting }
 let listening = 0;
@@ -120,10 +121,11 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
             throw new BadRequest('That command is not signed by the key this board says it has. Check the key.');
         }
         answered = new Promise((resolve) => {
-            client.on('message', (_, payload, packet) => {
+            client.on('message', (from, payload, packet) => {
                 const text = payload.toString().slice(0, 4000);
-                if (packet.retain || !answers(text, path)) return;
+                if (from !== `${topic}/status/command` || packet.retain || !answers(text, path)) return;
                 entry.reply = text;
+                entry.at = Date.now();
                 resolve();
             });
             timer = setTimeout(resolve, heldMs);
@@ -142,7 +144,7 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
         client.end(true);
         listening--;
         entry.waiting = false;
-        setTimeout(() => held.delete(ticket), heldMs).unref();
+        setTimeout(() => held.delete(ticket), KEPT_MS).unref();
     });
     await Promise.race([answered, new Promise((resolve) => setTimeout(resolve, quickMs).unref())]);
     return entry.reply === null ? { reply: null, ticket } : { reply: entry.reply };
@@ -167,16 +169,19 @@ async function fromItsOwner(client, topic, message, noteMs) {
         client.on('message', heard);
         timer = setTimeout(resolve, noteMs, false);   // the notes are retained, so they arrive at once
     });
-    await client.subscribeAsync(filter);
-    const owned = await found;
-    clearTimeout(timer);
-    client.off('message', heard);
-    return owned;
+    try {
+        await client.subscribeAsync(filter);
+        return await found;
+    } finally {
+        clearTimeout(timer);
+        client.off('message', heard);
+        await client.unsubscribeAsync(filter);
+    }
 }
 
 const heldReply = (ticket) => {
-    const { reply, waiting } = held.get(ticket) ?? { reply: null, waiting: false };
-    return { reply, waiting };
+    const { reply, waiting, at } = held.get(ticket) ?? { reply: null, waiting: false };
+    return { reply, waiting, at };
 };
 
 const BUSY_LIMIT = 10;
