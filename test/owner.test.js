@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { ownerPublicKey, boardTopic, signedCommand, mySensorsUrl } = require('../src/owner');
+const { ownerPublicKey, boardTopic, signedCommand, mySensorsUrl, deviceId, withBoardTypes } = require('../src/owner');
 
 const TOPIC = 'wesense/v2/wifi/nz/auk/office_1c20d962f8b8';
 const SIGNED = `${'a'.repeat(128)} 1798000000000 system/status `;
@@ -27,4 +27,12 @@ test('only something shaped like a signed command is passed on', () => {
 test('My sensors opens beside the flasher, told which station to use', () => {
     assert.strictEqual(mySensorsUrl('https://wesense.earth/flasher/', 'https://map.example.org'),
         'https://wesense.earth/flasher/my-sensors.html?station=https%3A%2F%2Fmap.example.org');
+});
+
+test('each board is given the type its latest readings report', () => {
+    const boards = [{ topic: 'wesense/v2/wifi/nz/auk/getalife_office_105b2cfeff72da90' }, { topic: TOPIC }];
+    const latest = { wesense_000090da722c5b10: { board_model: 'ESP32-C6 DevKit' } };
+    assert.deepStrictEqual(boards.map((b) => deviceId(b.topic)), ['wesense_000090da722c5b10', 'wesense_0000b8f862d9201c']);
+    // A board that has sent no readings yet has no type.
+    assert.deepStrictEqual(withBoardTypes(boards, latest).map((b) => b.board), ['ESP32-C6 DevKit', '']);
 });

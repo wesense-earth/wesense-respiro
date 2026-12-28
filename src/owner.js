@@ -27,6 +27,15 @@ function signedCommand(message) {
 
 const mySensorsUrl = (flasher, station) => `${new URL('my-sensors.html', flasher)}?station=${encodeURIComponent(station)}`;
 
+// The ID a board's readings are stored under. Its topic carries the MAC address as an EUI-64, reversed.
+function deviceId(topic) {
+    const mac = topic.split('_').pop().match(/../g).reverse().join('').replace(/^(.{6})fffe/, '$1');
+    return `wesense_${mac.padStart(16, '0')}`;
+}
+
+const withBoardTypes = (boards, latest) =>
+    boards.map((b) => ({ ...b, board: latest[deviceId(b.topic)]?.board_model || '' }));
+
 // Connects with this station's own broker login, runs `use`, and always disconnects.
 async function session(use) {
     const client = await mqtt.connectAsync(process.env.MQTT_BROKER_URL, {
@@ -78,7 +87,8 @@ async function relay(topic, message) {
 
 const BUSY_LIMIT = 10;
 
-function ownerRoutes(app) {
+// `latestReadings(ids)` resolves to the stored readings of those devices, by ID.
+function ownerRoutes(app, latestReadings) {
     // The signing page may be served from somewhere else. Nothing here uses cookies, and a board
     // obeys only its owner's signature, so any page may call these.
     app.use('/api/owner', (req, res, next) => {
@@ -95,12 +105,15 @@ function ownerRoutes(app) {
         } catch (e) {
             if (e instanceof BadRequest) return res.status(400).json({ error: e.message });
             console.error(`My sensors: ${path} failed: ${e.message}`);
-            res.status(503).json({ error: 'The station could not reach its broker. Try again.' });
+            res.status(503).json({ error: 'The station could not reach its broker or database. Try again.' });
         } finally {
             busy--;
         }
     });
-    route('/api/owner/boards', async (body) => ({ boards: await listBoards(ownerPublicKey(body.owner)) }));
+    route('/api/owner/boards', async (body) => {
+        const boards = await listBoards(ownerPublicKey(body.owner));
+        return { boards: withBoardTypes(boards, await latestReadings(boards.map((b) => deviceId(b.topic)))) };
+    });
     route('/api/owner/command', async (body) => ({ reply: await relay(boardTopic(body.topic), signedCommand(body.message)) }));
 
     app.get('/my-sensors.html', (req, res) => {
@@ -110,4 +123,4 @@ function ownerRoutes(app) {
     });
 }
 
-module.exports = { ownerPublicKey, boardTopic, signedCommand, mySensorsUrl, ownerRoutes };
+module.exports = { ownerPublicKey, boardTopic, signedCommand, mySensorsUrl, deviceId, withBoardTypes, ownerRoutes };
