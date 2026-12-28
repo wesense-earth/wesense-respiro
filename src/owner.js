@@ -49,6 +49,16 @@ function command(path) {
     return path;
 }
 
+// Where a release is asked for, and what proves it: the board's status topics are readable
+// only while it is yours. A topic names a board by its MAC with the bytes reversed.
+function releaseTopics(key, typed) {
+    const mac = typeof typed === 'string' ? typed.toLowerCase().replace(/[:-]/g, '') : '';
+    if (!/^[0-9a-f]{12}$/.test(mac)) throw new BadRequest('A hardware address is 12 characters, such as b8f862d9201c.');
+    const announcement = `wesense/own/${ownerId(key)}/${mac}`;
+    const device = `wesense/v2/wifi/+/+/x_${mac.match(/../g).reverse().join('')}`;
+    return { release: `${announcement}/release`, announcement, device };
+}
+
 // Connects, runs `use`, and always disconnects.
 async function session(url, login, use) {
     const client = await mqtt.connectAsync(url, { ...login, reconnectPeriod: 0, connectTimeout: 8000 }, false);
@@ -75,6 +85,18 @@ async function listBoards(url, key) {
         await client.subscribeAsync(`wesense/own/${ownerId(key)}/+`);
         await wait(1500);   // announcements are retained, so they arrive at once
         return [...boards.values()].sort((a, b) => a.name.localeCompare(b.name));
+    });
+}
+
+async function releaseBoard(url, key, mac) {
+    const topics = releaseTopics(key, mac);
+    return session(url, ownerLogin(key), async (client) => {
+        const mine = (path) => client.subscribeAsync(`${topics.device}/status/${path}`).then(() => true, () => false);
+        if (!await mine('before')) throw new BadRequest('That board is not claimed with this key.');
+        await client.publishAsync(topics.release, 'release', { qos: 1 });
+        // A different topic, because the broker remembers its answer for one it has seen.
+        if (await mine('after')) throw new Error('the board is still claimed after asking to release it');
+        await client.publishAsync(topics.announcement, '', { qos: 1, retain: true });
     });
 }
 
@@ -131,9 +153,13 @@ function ownerRoutes(app, url) {
         return { boards: await listBoards(url, key), webhook: webhookLogin(key) };
     });
     route('/api/owner/command', async (body) => ({ reply: await sendCommand(url, tidyKey(body.key), body.topic, body.command, body.value) }));
+    route('/api/owner/release', async (body) => {
+        await releaseBoard(url, tidyKey(body.key), body.topic ? boardMac(body.topic) : body.mac);
+        return {};
+    });
     route('/api/owner/add', async (body) => ({
         reply: await addBoard(url, { username: body.username, password: body.password }, tidyKey(body.key), body.topic),
     }));
 }
 
-module.exports = { tidyKey, ownerLogin, webhookLogin, boardLogin, boardTopic, command, ownerRoutes };
+module.exports = { tidyKey, ownerLogin, webhookLogin, boardLogin, boardTopic, boardMac, releaseTopics, releaseBoard, command, ownerRoutes };

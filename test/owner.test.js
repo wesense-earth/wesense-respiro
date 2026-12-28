@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { tidyKey, ownerLogin, webhookLogin, boardLogin, boardTopic, command } = require('../src/owner');
+const { tidyKey, ownerLogin, webhookLogin, boardLogin, boardTopic, boardMac, releaseTopics, command } = require('../src/owner');
 
 const KEY = '0123456789abcdefghjkmnpqrstvwxyz';
 
@@ -34,4 +34,17 @@ test('only a command path is accepted', () => {
     assert.strictEqual(command('system/status'), 'system/status');
     assert.strictEqual(command('sensor/scd4x/calibrate'), 'sensor/scd4x/calibrate');
     for (const bad of ['', 'system', 'system/login', 'system/#', '../x', 'a/b/c/d']) assert.throws(() => command(bad), /command/);
+});
+
+test('a release names a board by its topic or its hardware address', () => {
+    const topic = 'wesense/v2/wifi/nz/auk/office_1c20d962f8b8';
+    for (const board of [{ topic }, { mac: 'B8:F8:62:D9:20:1C' }]) {
+        const mac = board.topic ? boardMac(board.topic) : board.mac;
+        assert.deepStrictEqual(releaseTopics(KEY, mac), {
+            release: 'wesense/own/3df304166891e8c9/b8f862d9201c/release',
+            announcement: 'wesense/own/3df304166891e8c9/b8f862d9201c',
+            device: 'wesense/v2/wifi/+/+/x_1c20d962f8b8',
+        });
+    }
+    for (const bad of ['', 'b8f862d9201', 'b8f862d9201c/#', undefined]) assert.throws(() => releaseTopics(KEY, bad), /hardware address/);
 });

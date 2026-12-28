@@ -57,6 +57,15 @@
         takes readings from your boards through it.</p>
       <p>User <code id="hook-user"></code><br>Password <code id="hook-password"></code></p>
     </details>
+    <details>
+      <summary>Release a sensor that is not listed</summary>
+      <p>For a board you only hear from over LoRaWAN. Its hardware address is the last 12 characters of its ID on the
+        map. Remove it from your The Things Network webhook too, or its next uplink claims it again.</p>
+      <form id="release">
+        <label>Hardware address <input name="mac" placeholder="b8f862d9201c" autocomplete="off" required></label>
+        <p><button>Release this sensor</button></p>
+      </form>
+    </details>
   </section>
 </main>
 <script src="my-sensors.js"></script>

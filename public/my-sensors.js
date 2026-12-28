@@ -22,6 +22,20 @@ async function post(path, body) {
   return answer;
 }
 
+// Gives up a board, named by its topic or its hardware address.
+async function release(name, board) {
+    if (!confirm(`Release ${name}?\n\nThe next owner key set up on it takes it, so do this just before you hand it over. `
+        + 'If you keep it as it is, it stops sending within an hour unless it restarts first and becomes yours again.')) return;
+    say('Releasing...');
+    try {
+        await post('/api/owner/release', { key: $('key').value, ...board });
+        await load();
+        say(`${name} has been released.`);
+    } catch (e) {
+        say(e.message);
+    }
+}
+
 function boardCard(board) {
   const reply = element('pre');
   const buttons = COMMANDS.map(([command, value, label]) => {
@@ -37,9 +51,11 @@ function boardCard(board) {
     });
     return button;
   });
+  const give = element('button', { type: 'button', textContent: 'Release', className: 'quiet' });
+  give.addEventListener('click', () => release(board.name, { topic: board.topic }));
   return element('article', {}, element('h3', { textContent: board.name }),
     element('p', {}, element('code', { textContent: board.topic }), ` — firmware ${board.version}`),
-    element('p', {}, ...buttons), reply);
+    element('p', {}, ...buttons, give), reply);
 }
 
 async function load() {
@@ -65,6 +81,11 @@ $('new').addEventListener('click', () => {
 $('open').addEventListener('submit', (event) => {
   event.preventDefault();
   load().catch((e) => say(e.message));
+});
+$('release').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const mac = $('release').elements.mac.value.trim();
+  release(mac, { mac });
 });
 $('add').addEventListener('submit', async (event) => {
   event.preventDefault();
