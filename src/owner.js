@@ -33,8 +33,17 @@ function deviceId(topic) {
     return `wesense_${mac.padStart(16, '0')}`;
 }
 
-const withBoardTypes = (boards, latest) =>
-    boards.map((b) => ({ ...b, board: latest[deviceId(b.topic)]?.board_model || '' }));
+// Adds each board's type, when it was last heard and the sensors its readings come from.
+const withReadings = (boards, latest) => boards.map((b) => {
+    const data = latest[deviceId(b.topic)];
+    const readings = Object.values(data?.readings ?? {});
+    return {
+        ...b,
+        board: data?.board_model || '',
+        seen: readings.map((r) => r.timestamp).sort().at(-1) ?? null,
+        sensors: [...new Set(readings.map((r) => r.sensor_model).filter(Boolean))],
+    };
+});
 
 // Connects with this station's own broker login, runs `use`, and always disconnects.
 async function session(use) {
@@ -77,7 +86,7 @@ async function relay(topic, message) {
     return session(async (client) => {
         await client.subscribeAsync(`${topic}/status/command`);
         const reply = new Promise((resolve) => {
-            client.on('message', (_, payload, packet) => { if (!packet.retain) resolve(payload.toString().slice(0, 2000)); });
+            client.on('message', (_, payload, packet) => { if (!packet.retain) resolve(payload.toString().slice(0, 4000)); });
             setTimeout(() => resolve(null), 15000);
         });
         await client.publishAsync(`${topic}/signed`, message, { qos: 1 });
@@ -112,7 +121,7 @@ function ownerRoutes(app, latestReadings) {
     });
     route('/api/owner/boards', async (body) => {
         const boards = await listBoards(ownerPublicKey(body.owner));
-        return { boards: withBoardTypes(boards, await latestReadings(boards.map((b) => deviceId(b.topic)))) };
+        return { boards: withReadings(boards, await latestReadings(boards.map((b) => deviceId(b.topic)))) };
     });
     route('/api/owner/command', async (body) => ({ reply: await relay(boardTopic(body.topic), signedCommand(body.message)) }));
 
@@ -123,4 +132,4 @@ function ownerRoutes(app, latestReadings) {
     });
 }
 
-module.exports = { ownerPublicKey, boardTopic, signedCommand, mySensorsUrl, deviceId, withBoardTypes, ownerRoutes };
+module.exports = { ownerPublicKey, boardTopic, signedCommand, mySensorsUrl, deviceId, withReadings, ownerRoutes };

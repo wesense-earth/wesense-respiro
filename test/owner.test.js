@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { ownerPublicKey, boardTopic, signedCommand, mySensorsUrl, deviceId, withBoardTypes } = require('../src/owner');
+const { ownerPublicKey, boardTopic, signedCommand, mySensorsUrl, deviceId, withReadings } = require('../src/owner');
 
 const TOPIC = 'wesense/v2/wifi/nz/auk/office_1c20d962f8b8';
 const SIGNED = `${'a'.repeat(128)} 1798000000000 system/status `;
@@ -29,10 +29,16 @@ test('My sensors opens beside the flasher, told which station to use', () => {
         'https://wesense.earth/flasher/my-sensors.html?station=https%3A%2F%2Fmap.example.org');
 });
 
-test('each board is given the type its latest readings report', () => {
+test('each board is given what its readings say about it', () => {
     const boards = [{ topic: 'wesense/v2/wifi/nz/auk/getalife_office_105b2cfeff72da90' }, { topic: TOPIC }];
-    const latest = { wesense_000090da722c5b10: { board_model: 'ESP32-C6 DevKit' } };
+    const latest = { wesense_000090da722c5b10: { board_model: 'ESP32-C6 DevKit', readings: {
+        co2: { sensor_model: 'SCD30', timestamp: '2026-12-28T01:00:00Z' },
+        temperature: { sensor_model: 'BME680', timestamp: '2026-12-28T02:00:00Z' },
+        humidity: { sensor_model: 'BME680', timestamp: '2026-12-28T01:30:00Z' },
+        voltage: { sensor_model: '', timestamp: '2026-12-27T00:00:00Z' } } } };
     assert.deepStrictEqual(boards.map((b) => deviceId(b.topic)), ['wesense_000090da722c5b10', 'wesense_0000b8f862d9201c']);
-    // A board that has sent no readings yet has no type.
-    assert.deepStrictEqual(withBoardTypes(boards, latest).map((b) => b.board), ['ESP32-C6 DevKit', '']);
+    assert.deepStrictEqual(withReadings(boards, latest).map(({ board, seen, sensors }) => [board, seen, sensors]), [
+        ['ESP32-C6 DevKit', '2026-12-28T02:00:00Z', ['SCD30', 'BME680']],
+        ['', null, []],   // a board that has sent no readings yet
+    ]);
 });
