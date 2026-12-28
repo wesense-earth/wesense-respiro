@@ -8076,6 +8076,7 @@
             .leaflet-control-attribution { font-size: 8px; line-height: 1.3; }
         }
     </style>
+    <script defer src="https://wesense.earth/menu.js"></script>
 </head>
 <body>
     <!-- Main Navigation -->
@@ -8090,18 +8091,10 @@
             <button class="nav-tab" data-view="stats">Stats</button>
             <button class="nav-tab" data-view="visualisations">Visualisations</button>
         </div>
-        <!-- Same menu as wesense.earth: app views first, then the site's sections -->
+        <!-- App views first, then the menu shared by the WeSense sites (wesense.earth/menu.js) -->
         <span class="nav-separator nav-site-separator">|</span>
         <div class="nav-site-links">
-            <a href="https://wesense.earth/">Home</a>
-            <a href="https://wesense.earth/#mission">Mission</a>
-            <a href="https://wesense.earth/#why">The Why</a>
-            <a href="https://wesense.earth/#how">How It Works</a>
-            <a href="https://wesense.earth/#vision">Vision</a>
-            <a href="https://wesense.earth/#roadmap">Roadmap</a>
-            <a href="https://wesense.earth/#contribute">Contribute</a>
-            <a href="/flasher">Flasher</a>
-            <a href="https://docs.wesense.earth">Docs</a>
+            <wesense-menu show="site" flasher="/flasher"></wesense-menu>
         </div>
         <div class="nav-controls">
             <button class="header-btn" id="helpButton" title="Help & Legend">
