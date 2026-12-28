@@ -92,7 +92,8 @@ const QUICK_MS = 15000;    // how long the request that sends a command waits
 const HELD_MS = 360000;    // how long the station listens: a sleeping board wakes every 5 minutes
 const KEPT_MS = 3600000;   // how long an answer can still be asked for
 const HELD_LIMIT = 100;    // commands listened for at once, each on its own broker connection
-const held = new Map();    // by the command's signature: { reply, waiting }
+const held = new Map();    // by ticket: { reply, waiting, at }
+const sent = new Set();    // signatures of commands taken lately
 let listening = 0;
 
 // Whether a message on the reply topic answers this command. Boards name the command in the reply.
@@ -108,10 +109,14 @@ function answers(payload, path) {
 // Publishes one signed command. Resolves with the board's reply, or after 15 s with a ticket to
 // ask for it by: a sleeping board gets the command from the broker and answers when it wakes.
 async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldMs = HELD_MS, noteMs = 1500 } = {}) {
-    const [ticket, , path] = message.split(' ');
-    if (held.get(ticket)?.waiting) return { reply: null, ticket };   // already sent and listened for
+    const [signature, , path] = message.split(' ');
+    // Anyone who can watch the broker sees a signed command, so sending it again must not get
+    // them its answer. The ticket is for the same reason not anything that goes over the broker.
+    if (sent.has(signature)) throw new BadRequest('That command has already been sent.');
     if (listening >= HELD_LIMIT) throw new Busy();
     listening++;
+    sent.add(signature);
+    const ticket = crypto.randomBytes(32).toString('hex');
     const entry = { reply: null, waiting: true };
     let client, timer;
     let answered;
@@ -136,6 +141,7 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
         clearTimeout(timer);
         client?.end(true);
         listening--;
+        sent.delete(signature);
         throw e;
     }
     held.set(ticket, entry);
@@ -144,7 +150,7 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
         client.end(true);
         listening--;
         entry.waiting = false;
-        setTimeout(() => held.delete(ticket), KEPT_MS).unref();
+        setTimeout(() => { held.delete(ticket); sent.delete(signature); }, KEPT_MS).unref();
     });
     await Promise.race([answered, new Promise((resolve) => setTimeout(resolve, quickMs).unref())]);
     return entry.reply === null ? { reply: null, ticket } : { reply: entry.reply };

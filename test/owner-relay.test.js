@@ -31,7 +31,11 @@ const later = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 test('a board that answers after the request has returned is still heard', async () => {
     const client = broker();
     const sent = await relay(TOPIC, command(1), { open: async () => client, quickMs: 5, heldMs: 1000 });
-    assert.deepStrictEqual(sent, { reply: null, ticket: command(1).slice(0, 128) });
+    assert.equal(sent.reply, null);
+    assert.match(sent.ticket, /^[0-9a-f]{64}$/);
+    assert.ok(!command(1).includes(sent.ticket));
+    // a bystander who saw it on the broker cannot send it again to be told the answer
+    await assert.rejects(relay(TOPIC, command(1), { open: async () => broker() }), /already been sent/);
     assert.deepStrictEqual(heldReply(sent.ticket), { reply: null, waiting: true, at: undefined });
     client.emit('message', REPLIES, reply('system/restart'), { retain: false });   // another command's answer
     client.emit('message', 'wesense/v2/wifi/nz/auk/other_1c20d962f8b8/status/command', reply('system/status'), { retain: false });
