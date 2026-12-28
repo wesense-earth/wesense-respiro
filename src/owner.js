@@ -7,6 +7,7 @@ const TOPIC = /^wesense\/v2\/wifi\/[a-z]{2}\/[a-z0-9-]+\/[^/+#\x00-\x1f]*_([0-9a
 const SIGNED = /^[0-9a-f]{128} [0-9]{1,15} (system|device|sensor)(\/[a-z0-9_]+){1,2} [^\x00-\x1f]{0,900}$/;
 
 class BadRequest extends Error {}
+class Busy extends Error {}
 
 function boardTopic(topic) {
     if (typeof topic !== 'string' || !TOPIC.test(topic)) {
@@ -45,15 +46,20 @@ const withReadings = (boards, latest) => boards.map((b) => {
     };
 });
 
-// Connects with this station's own broker login, runs `use`, and always disconnects.
-async function session(use) {
-    const client = await mqtt.connectAsync(process.env.MQTT_BROKER_URL, {
+// A connection with this station's own broker login.
+function connect() {
+    return mqtt.connectAsync(process.env.MQTT_BROKER_URL, {
         username: process.env.MQTT_USERNAME,
         password: process.env.MQTT_PASSWORD,
         ...(process.env.TLS_CA_CERTFILE && { ca: [fs.readFileSync(process.env.TLS_CA_CERTFILE)] }),
         reconnectPeriod: 0,
         connectTimeout: 8000,
     }, false);
+}
+
+// Connects, runs `use`, and always disconnects.
+async function session(use) {
+    const client = await connect();
     try {
         return await use(client);
     } finally {
@@ -81,18 +87,66 @@ async function listBoards(owner) {
     });
 }
 
-// Publishes one signed command and resolves with the board's reply, or null if none came.
-async function relay(topic, message) {
-    return session(async (client) => {
-        await client.subscribeAsync(`${topic}/status/command`);
-        const reply = new Promise((resolve) => {
-            client.on('message', (_, payload, packet) => { if (!packet.retain) resolve(payload.toString().slice(0, 4000)); });
-            setTimeout(() => resolve(null), 15000);
-        });
-        await client.publishAsync(`${topic}/signed`, message, { qos: 1 });
-        return reply;
-    });
+const QUICK_MS = 15000;    // how long the request that sends a command waits
+const HELD_MS = 360000;    // how long the station listens: a sleeping board wakes every 5 minutes
+const HELD_LIMIT = 100;    // commands listened for at once, each on its own broker connection
+const held = new Map();    // by the command's signature: { reply, waiting }
+let listening = 0;
+
+// Whether a message on the reply topic answers this command. Boards name the command in the reply.
+function answers(payload, path) {
+    try {
+        const { command } = JSON.parse(payload);
+        return command === path || command === 'refused';
+    } catch {
+        return true;   // not JSON: shown to the owner as it came
+    }
 }
+
+// Publishes one signed command. Resolves with the board's reply, or after 15 s with a ticket to
+// ask for it by: a sleeping board gets the command from the broker and answers when it wakes.
+async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldMs = HELD_MS } = {}) {
+    if (listening >= HELD_LIMIT) throw new Busy();
+    listening++;
+    const [ticket, , path] = message.split(' ');
+    const entry = { reply: null, waiting: true };
+    let client, timer;
+    let answered;
+    try {
+        client = await open();
+        answered = new Promise((resolve) => {
+            client.on('message', (_, payload, packet) => {
+                const text = payload.toString().slice(0, 4000);
+                if (packet.retain || !answers(text, path)) return;
+                entry.reply = text;
+                resolve();
+            });
+            timer = setTimeout(resolve, heldMs);
+        });
+        await client.subscribeAsync(`${topic}/status/command`);
+        await client.publishAsync(`${topic}/signed`, message, { qos: 1 });
+    } catch (e) {
+        clearTimeout(timer);
+        client?.end(true);
+        listening--;
+        throw e;
+    }
+    held.set(ticket, entry);
+    answered.then(() => {
+        clearTimeout(timer);
+        client.end(true);
+        listening--;
+        entry.waiting = false;
+        setTimeout(() => held.delete(ticket), heldMs).unref();
+    });
+    await Promise.race([answered, new Promise((resolve) => setTimeout(resolve, quickMs).unref())]);
+    return entry.reply === null ? { reply: null, ticket } : { reply: entry.reply };
+}
+
+const heldReply = (ticket) => {
+    const { reply, waiting } = held.get(ticket) ?? { reply: null, waiting: false };
+    return { reply, waiting };
+};
 
 const BUSY_LIMIT = 10;
 
@@ -113,6 +167,7 @@ function ownerRoutes(app, latestReadings) {
             res.json(await handle(req.body ?? {}));
         } catch (e) {
             if (e instanceof BadRequest) return res.status(400).json({ error: e.message });
+            if (e instanceof Busy) return res.status(429).json({ error: 'The station is busy. Try again in a moment.' });
             console.error(`My sensors: ${path} failed: ${e.message}`);
             res.status(503).json({ error: 'The station could not reach its broker or database. Try again.' });
         } finally {
@@ -123,7 +178,8 @@ function ownerRoutes(app, latestReadings) {
         const boards = await listBoards(ownerPublicKey(body.owner));
         return { boards: withReadings(boards, await latestReadings(boards.map((b) => deviceId(b.topic)))) };
     });
-    route('/api/owner/command', async (body) => ({ reply: await relay(boardTopic(body.topic), signedCommand(body.message)) }));
+    route('/api/owner/command', async (body) => relay(boardTopic(body.topic), signedCommand(body.message)));
+    route('/api/owner/reply', async (body) => heldReply(body.ticket));
 
     app.get('/my-sensors.html', (req, res) => {
         if (!process.env.FLASHER_URL) return res.status(503).send('Set FLASHER_URL to the address of a web flasher.');
@@ -132,4 +188,4 @@ function ownerRoutes(app, latestReadings) {
     });
 }
 
-module.exports = { ownerPublicKey, boardTopic, signedCommand, mySensorsUrl, deviceId, withReadings, ownerRoutes };
+module.exports = { relay, heldReply, ownerPublicKey, boardTopic, signedCommand, mySensorsUrl, deviceId, withReadings, ownerRoutes };
