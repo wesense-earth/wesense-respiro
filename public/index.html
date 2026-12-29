@@ -857,7 +857,7 @@
             font-weight: 700;
         }
         .region-popup td:last-child, .popup-value, .room-metric-card .metric-value,
-        .contributing-sensor-reading, .contributing-sensor-metrics, .contributing-sensor-id,
+        .contributing-sensor-reading, .sensor-readings, .contributing-sensor-id,
         #sidebarCurrentValue, .region-tooltip-content div {
             font-family: 'JetBrains Mono', ui-monospace, monospace;
         }
@@ -7014,18 +7014,7 @@
         }
 
         .room-device-info {
-            background: var(--bg-tertiary);
-            border-radius: 8px;
-            padding: 12px;
             margin-top: 20px;
-        }
-
-        .room-device-info .device-info-label {
-            font-size: 10px;
-            color: var(--text-muted);
-            text-transform: uppercase;
-            letter-spacing: 0.5px;
-            margin-bottom: 8px;
         }
 
         .room-device-info .device-info-list {
@@ -7144,17 +7133,75 @@
             text-overflow: ellipsis;
         }
 
-        .contributing-sensor-color {
-            width: 8px;
-            height: 8px;
+        .contributing-sensor-card .contributing-sensor-name {
+            white-space: normal;
+            font-size: 13px;
+        }
+
+        .contributing-sensor-card .contributing-sensor-hw {
+            margin: 0 0 6px;
+        }
+
+        .hw-chip.lora {
+            color: var(--accent-color);
+            font-weight: 700;
+        }
+
+        .sensor-status {
+            width: 9px;
+            height: 9px;
+            margin-left: 8px;
             border-radius: 50%;
             flex-shrink: 0;
         }
 
-        .contributing-sensor-metrics {
+        .sensor-status.live { background: #52B788; }
+        .sensor-status.late { background: #D4A017; }
+        .sensor-status.lost { background: #B33A3A; }
+
+        .sensor-readings {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 4px 12px;
+            font-size: 14px;
+            color: var(--text-primary);
+        }
+
+        .sensor-reading {
+            display: inline-flex;
+            align-items: center;
+            font-weight: 700;
+            white-space: nowrap;
+        }
+
+        .sensor-reading .metric-icon {
+            width: 16px;
+            height: 16px;
+        }
+
+        body.dark-mode .contributing-sensor-card { background: var(--bg-primary); }
+
+        .sensor-reading.temp { color: #f97316; }
+        .sensor-reading.humidity { color: #06b6d4; }
+        .sensor-reading.pressure { color: #8b5cf6; }
+        .sensor-reading.co2 { color: #a78bfa; }
+        .sensor-reading.pm { color: #22c55e; }
+        .sensor-reading.voc { color: #facc15; }
+        body:not(.dark-mode) .sensor-reading.voc,
+        body:not(.dark-mode) .sensor-reading.voc .metric-icon { color: #8B6914; }
+
+        .sensor-reading-label {
+            font-weight: 400;
             font-size: 11px;
-            color: var(--text-secondary);
-            margin-bottom: 2px;
+            margin-right: 4px;
+        }
+
+        .sensor-hardware-label {
+            margin: 8px 0 4px;
+            font-size: 10px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
         }
 
         .contributing-sensor-id {
@@ -9715,9 +9762,8 @@
                 </div>
             </div>
 
-            <!-- Hardware Info -->
+            <!-- Contributing Sensors -->
             <div class="room-device-info" id="roomDeviceInfo">
-                <div class="device-info-label">Hardware Info</div>
                 <div class="device-info-content" id="roomHardwareInfo">
                     <!-- Populated dynamically -->
                 </div>
@@ -9778,6 +9824,7 @@
     <!-- Chart.js date adapter for time scales -->
     <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
     <script src="/radio.js"></script>
+    <script src="/sensor-status.js"></script>
     <script src="/colour-scales.js"></script>
     <script src="/vis-core.js"></script>
     <script src="/visualisations.js"></script>

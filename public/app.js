@@ -41,6 +41,20 @@ const READING_STYLES = {
     battery_level: { decimals: 0, label: 'Battery', device: true },
 };
 
+// Small inline SVG icons shown before reading values, each with a tooltip naming it
+const METRIC_ICONS = {
+    temperature: '<span class="icon-tooltip" data-tooltip="Temperature"><svg class="metric-icon temp" viewBox="0 0 24 24" fill="none"><rect x="9" y="3" width="6" height="13" rx="3" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="19" r="3" fill="currentColor"/><rect x="10.5" y="7" width="3" height="9" rx="1.5" fill="currentColor"/></svg></span>',
+    humidity: '<span class="icon-tooltip" data-tooltip="Humidity"><svg class="metric-icon humidity" viewBox="0 0 24 24" fill="none"><path d="M12 3C12 3 5 11 5 16c0 3.9 3.1 7 7 7s7-3.1 7-7c0-5-7-13-7-13z" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M12 7c0 0-4 5-4 9c0 2.2 1.8 4 4 4s4-1.8 4-4c0-4-4-9-4-9z" fill="currentColor" opacity="0.3"/></svg></span>',
+    pressure: '<span class="icon-tooltip" data-tooltip="Pressure"><svg class="metric-icon pressure" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><line x1="12" y1="12" x2="16" y2="8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="12" y1="5" x2="12" y2="7" stroke="currentColor" stroke-width="1"/></svg></span>',
+    co2: '<span class="icon-tooltip" data-tooltip="Carbon Dioxide"><svg class="metric-icon co2" viewBox="0 0 24 24" fill="none"><circle cx="8" cy="12" r="4" stroke="currentColor" stroke-width="1.5"/><circle cx="16" cy="8" r="3" stroke="currentColor" stroke-width="1.5"/><circle cx="16" cy="16" r="3" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="10" x2="13" y2="9" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="14" x2="13" y2="15" stroke="currentColor" stroke-width="1.5"/></svg></span>',
+    // PM icons - particle cloud with number in center
+    pm1: '<span class="icon-tooltip" data-tooltip="PM1 Particulates ≤1µm"><svg class="metric-icon pm" viewBox="0 0 24 24" fill="none"><circle cx="5" cy="8" r="1.5" fill="currentColor" opacity="0.4"/><circle cx="19" cy="7" r="1" fill="currentColor" opacity="0.3"/><circle cx="4" cy="16" r="1" fill="currentColor" opacity="0.3"/><circle cx="20" cy="15" r="1.5" fill="currentColor" opacity="0.4"/><circle cx="8" cy="5" r="1" fill="currentColor" opacity="0.3"/><circle cx="16" cy="19" r="1" fill="currentColor" opacity="0.3"/><text x="12" y="16" text-anchor="middle" font-size="11" font-weight="bold" fill="currentColor">1</text></svg></span>',
+    pm25: '<span class="icon-tooltip" data-tooltip="PM2.5 Particulates ≤2.5µm"><svg class="metric-icon pm" viewBox="0 0 24 24" fill="none"><circle cx="5" cy="8" r="1.5" fill="currentColor" opacity="0.4"/><circle cx="19" cy="7" r="1" fill="currentColor" opacity="0.3"/><circle cx="4" cy="16" r="1" fill="currentColor" opacity="0.3"/><circle cx="20" cy="15" r="1.5" fill="currentColor" opacity="0.4"/><circle cx="8" cy="5" r="1" fill="currentColor" opacity="0.3"/><circle cx="16" cy="19" r="1" fill="currentColor" opacity="0.3"/><text x="12" y="16" text-anchor="middle" font-size="9" font-weight="bold" fill="currentColor">2.5</text></svg></span>',
+    pm10: '<span class="icon-tooltip" data-tooltip="PM10 Particulates ≤10µm"><svg class="metric-icon pm" viewBox="0 0 24 24" fill="none"><circle cx="5" cy="8" r="1.5" fill="currentColor" opacity="0.4"/><circle cx="19" cy="7" r="1" fill="currentColor" opacity="0.3"/><circle cx="4" cy="16" r="1" fill="currentColor" opacity="0.3"/><circle cx="20" cy="15" r="1.5" fill="currentColor" opacity="0.4"/><circle cx="8" cy="5" r="1" fill="currentColor" opacity="0.3"/><circle cx="16" cy="19" r="1" fill="currentColor" opacity="0.3"/><text x="12" y="16" text-anchor="middle" font-size="9" font-weight="bold" fill="currentColor">10</text></svg></span>',
+    // VOC icon - wavy vapor lines
+    voc: '<span class="icon-tooltip" data-tooltip="Volatile Organic Compounds"><svg class="metric-icon voc" viewBox="0 0 24 24" fill="none"><path d="M6 18c0-2 2-3 2-5s-2-3-2-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12 18c0-2 2-3 2-5s-2-3-2-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M18 18c0-2 2-3 2-5s-2-3-2-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>'
+};
+
 // A reading is live while it is younger than its data source's reporting limit
 function isLive(reading, dataSource, now = Date.now()) {
     return now - Date.parse(reading?.timestamp) < getFreshnessThreshold(dataSource);
@@ -2735,41 +2749,48 @@ class RoomDetailsSidebar {
             co2: 'CO2',
             pressure: 'Pressure',
             voc: 'VOC',
-            pm25: 'PM2.5'
+            pm1: 'PM1',
+            pm25: 'PM2.5',
+            pm10: 'PM10'
         };
 
-        // Always show contributing sensors section
+        const statusText = { live: 'Reporting', late: 'Late', lost: 'Not reporting' };
         const sensorCardsHtml = sensors.map((sensor, idx) => {
             const color = sensorColors[idx % sensorColors.length];
             const shortId = sensor.deviceId.length > 12 ? sensor.deviceId.slice(-8) : sensor.deviceId;
             // Show original sensor name (not cleaned) so user can identify which physical sensor
             const displayName = sensor.name !== sensor.deviceId ? sensor.name : shortId;
+            const title = [displayName, sensor.boardModel].filter(Boolean).join(' - ');
 
-            const unnamed = ['temperature', 'humidity', 'co2', 'pressure'];
-            const metricRows = listReadings([sensor]).filter(r => r.type !== 'battery_level').map(r => {
-                const name = unnamed.includes(r.type) ? '' : `${r.label} `;
-                return `<span class="sensor-metric-value">${escapeHtml(name)}${r.text} ${escapeHtml(r.unit)}</span>`;
+            // Status comes from the newest reading of any type
+            const newest = Math.max(...Object.values(sensor.readings || {}).map(r => Date.parse(r.timestamp) || 0));
+            const status = window.reportStatus(Date.now() - newest, getFreshnessThreshold(sensor.data_source));
+            const seen = newest > 0 ? `last reading ${new Date(newest).toLocaleString()}` : 'no readings';
+            const statusLabel = `${statusText[status]}: ${seen}`;
+
+            const radio = window.formatRadio(sensor.loraRadio);
+            const boardChips = [];
+            if (sensor.firmwareVersion) boardChips.push(`<span class="hw-chip">Firmware ${escapeHtml(sensor.firmwareVersion)}</span>`);
+            if (radio) boardChips.push(`<span class="hw-chip lora" title="${escapeHtml(radio)}">LoRaWAN SF${escapeHtml(String(sensor.loraRadio[0]))}</span>`);
+
+            const values = listReadings([sensor]).filter(r => r.type !== 'battery_level').map(r => {
+                const icon = METRIC_ICONS[r.style.icon] ?? `<span class="sensor-reading-label">${escapeHtml(r.label)}</span>`;
+                return `<span class="sensor-reading ${r.style.css || ''}">${icon}${r.text}${escapeHtml(readingSuffix(r))}</span>`;
             });
 
-            // Build hardware info chips
-            const hwChips = boardLabels(sensor).map(label => `<span class="hw-chip">${escapeHtml(label)}</span>`);
-            const sensorModels = sensor.sensorModels || {};
-            for (const [type, model] of Object.entries(sensorModels)) {
-                if (model) {
-                    const label = modelLabels[type] || type;
-                    hwChips.push(`<span class="hw-chip">${escapeHtml(label)}: ${escapeHtml(model)}</span>`);
-                }
-            }
+            const sensorModels = Object.entries(sensor.sensorModels || {}).filter(([, model]) => model)
+                .map(([type, model]) => `<span class="hw-chip">${escapeHtml(modelLabels[type] || type)}: ${escapeHtml(model)}</span>`);
 
             return `
                 <div class="contributing-sensor-card" style="border-left: 3px solid ${color};">
                     <div class="contributing-sensor-header">
-                        <span class="contributing-sensor-name">${escapeHtml(displayName)}</span>
-                        <span class="contributing-sensor-color" style="background: ${color};"></span>
+                        <span class="contributing-sensor-name">${escapeHtml(title)}</span>
+                        <span class="sensor-status ${status}" role="img" title="${escapeHtml(statusLabel)}" aria-label="${escapeHtml(statusLabel)}"></span>
                     </div>
-                    <div class="contributing-sensor-metrics">${metricRows.join(' · ') || 'No live readings'}</div>
-                    ${hwChips.length > 0 ? `<div class="contributing-sensor-hw">${hwChips.join(' ')}</div>` : ''}
+                    ${boardChips.length ? `<div class="contributing-sensor-hw">${boardChips.join('')}</div>` : ''}
+                    <div class="sensor-readings">${values.join('') || 'No live readings'}</div>
                     <div class="sensor-battery" hidden></div>
+                    ${sensorModels.length ? `<div class="sensor-hardware-label">Hardware Info</div><div class="contributing-sensor-hw">${sensorModels.join('')}</div>` : ''}
                     <div class="contributing-sensor-id">${escapeHtml(shortId)}</div>
                 </div>
             `;
@@ -3637,20 +3658,7 @@ class NewDashboardLayout {
         // Track if swarm data is available for hero toggle
         this.hasAnySwarmData = false;
 
-        // Small inline SVG icons for sensor card values (14px)
-        // Each icon is wrapped in a span with data-tooltip for CSS-based instant tooltips
-        this.metricIcons = {
-            temperature: '<span class="icon-tooltip" data-tooltip="Temperature"><svg class="metric-icon temp" viewBox="0 0 24 24" fill="none"><rect x="9" y="3" width="6" height="13" rx="3" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="19" r="3" fill="currentColor"/><rect x="10.5" y="7" width="3" height="9" rx="1.5" fill="currentColor"/></svg></span>',
-            humidity: '<span class="icon-tooltip" data-tooltip="Humidity"><svg class="metric-icon humidity" viewBox="0 0 24 24" fill="none"><path d="M12 3C12 3 5 11 5 16c0 3.9 3.1 7 7 7s7-3.1 7-7c0-5-7-13-7-13z" stroke="currentColor" stroke-width="1.5" fill="none"/><path d="M12 7c0 0-4 5-4 9c0 2.2 1.8 4 4 4s4-1.8 4-4c0-4-4-9-4-9z" fill="currentColor" opacity="0.3"/></svg></span>',
-            pressure: '<span class="icon-tooltip" data-tooltip="Pressure"><svg class="metric-icon pressure" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><line x1="12" y1="12" x2="16" y2="8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><line x1="12" y1="5" x2="12" y2="7" stroke="currentColor" stroke-width="1"/></svg></span>',
-            co2: '<span class="icon-tooltip" data-tooltip="Carbon Dioxide"><svg class="metric-icon co2" viewBox="0 0 24 24" fill="none"><circle cx="8" cy="12" r="4" stroke="currentColor" stroke-width="1.5"/><circle cx="16" cy="8" r="3" stroke="currentColor" stroke-width="1.5"/><circle cx="16" cy="16" r="3" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="10" x2="13" y2="9" stroke="currentColor" stroke-width="1.5"/><line x1="11" y1="14" x2="13" y2="15" stroke="currentColor" stroke-width="1.5"/></svg></span>',
-            // PM icons - particle cloud with number in center
-            pm1: '<span class="icon-tooltip" data-tooltip="PM1 Particulates ≤1µm"><svg class="metric-icon pm" viewBox="0 0 24 24" fill="none"><circle cx="5" cy="8" r="1.5" fill="currentColor" opacity="0.4"/><circle cx="19" cy="7" r="1" fill="currentColor" opacity="0.3"/><circle cx="4" cy="16" r="1" fill="currentColor" opacity="0.3"/><circle cx="20" cy="15" r="1.5" fill="currentColor" opacity="0.4"/><circle cx="8" cy="5" r="1" fill="currentColor" opacity="0.3"/><circle cx="16" cy="19" r="1" fill="currentColor" opacity="0.3"/><text x="12" y="16" text-anchor="middle" font-size="11" font-weight="bold" fill="currentColor">1</text></svg></span>',
-            pm25: '<span class="icon-tooltip" data-tooltip="PM2.5 Particulates ≤2.5µm"><svg class="metric-icon pm" viewBox="0 0 24 24" fill="none"><circle cx="5" cy="8" r="1.5" fill="currentColor" opacity="0.4"/><circle cx="19" cy="7" r="1" fill="currentColor" opacity="0.3"/><circle cx="4" cy="16" r="1" fill="currentColor" opacity="0.3"/><circle cx="20" cy="15" r="1.5" fill="currentColor" opacity="0.4"/><circle cx="8" cy="5" r="1" fill="currentColor" opacity="0.3"/><circle cx="16" cy="19" r="1" fill="currentColor" opacity="0.3"/><text x="12" y="16" text-anchor="middle" font-size="9" font-weight="bold" fill="currentColor">2.5</text></svg></span>',
-            pm10: '<span class="icon-tooltip" data-tooltip="PM10 Particulates ≤10µm"><svg class="metric-icon pm" viewBox="0 0 24 24" fill="none"><circle cx="5" cy="8" r="1.5" fill="currentColor" opacity="0.4"/><circle cx="19" cy="7" r="1" fill="currentColor" opacity="0.3"/><circle cx="4" cy="16" r="1" fill="currentColor" opacity="0.3"/><circle cx="20" cy="15" r="1.5" fill="currentColor" opacity="0.4"/><circle cx="8" cy="5" r="1" fill="currentColor" opacity="0.3"/><circle cx="16" cy="19" r="1" fill="currentColor" opacity="0.3"/><text x="12" y="16" text-anchor="middle" font-size="9" font-weight="bold" fill="currentColor">10</text></svg></span>',
-            // VOC icon - wavy vapor lines
-            voc: '<span class="icon-tooltip" data-tooltip="Volatile Organic Compounds"><svg class="metric-icon voc" viewBox="0 0 24 24" fill="none"><path d="M6 18c0-2 2-3 2-5s-2-3-2-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M12 18c0-2 2-3 2-5s-2-3-2-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="M18 18c0-2 2-3 2-5s-2-3-2-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></span>'
-        };
+        this.metricIcons = METRIC_ICONS;
 
         // Room type icons for location cards (20px display)
         this.roomTypeIcons = {
@@ -13280,6 +13288,7 @@ class Respiro {
                         pressure: null,
                         boardModel: sensor.board_model || null,
                         firmwareVersion: sensor.firmware_version || null,
+                        loraRadio: sensor.lora_radio || null,
                         sensorModels: {},  // Per-reading-type sensor models
                         lastUpdate: null,      // Most recent FRESH reading timestamp
                         lastSeenTimestamp: null, // Most recent ANY reading timestamp (for removal logic)
@@ -13405,6 +13414,7 @@ class Respiro {
                         pressure: null,
                         boardModel: sensor.board_model || null,
                         firmwareVersion: sensor.firmware_version || null,
+                        loraRadio: sensor.lora_radio || null,
                         sensorModels: {},
                         lastUpdate: null,
                         lastSeenTimestamp: null,
@@ -13425,6 +13435,7 @@ class Respiro {
                 areaSensor.pressure = outdoorSensor.pressure;
                 areaSensor.boardModel = outdoorSensor.boardModel;
                 areaSensor.firmwareVersion = outdoorSensor.firmwareVersion;
+                areaSensor.loraRadio = outdoorSensor.loraRadio;
                 areaSensor.sensorModels = { ...outdoorSensor.sensorModels };
                 areaSensor.lastUpdate = outdoorSensor.lastUpdate;
                 areaSensor.lastSeenTimestamp = outdoorSensor.lastSeenTimestamp;
@@ -13497,6 +13508,7 @@ class Respiro {
                         pm10: null,
                         boardModel: sensor.board_model || null,
                         firmwareVersion: sensor.firmware_version || null,
+                        loraRadio: sensor.lora_radio || null,
                         sensorModels: {},
                         lastUpdate: null,
                         lastSeenTimestamp: null,
