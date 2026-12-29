@@ -6473,6 +6473,7 @@ const SensorQuality = {
         // Temperature/Humidity - Priority 1 (5-star)
         'SHT45': { stars: 5, priority: 1, type: 'temperature' },
         'SHT41': { stars: 5, priority: 1, type: 'temperature' },
+        'SHT40': { stars: 5, priority: 1, type: 'temperature' },
         'SHT4X': { stars: 5, priority: 1, type: 'temperature' },  // Generic SHT4x
         'TMP117': { stars: 5, priority: 1, type: 'temperature' },
         // Temperature/Humidity - Priority 2 (4-star)
