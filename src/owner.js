@@ -55,6 +55,7 @@ function connect() {
         ...(process.env.TLS_CA_CERTFILE && { ca: [fs.readFileSync(process.env.TLS_CA_CERTFILE)] }),
         reconnectPeriod: 0,
         connectTimeout: 8000,
+        protocolVersion: 5,   // for the expiry of a held command
     }, false);
 }
 
@@ -94,6 +95,7 @@ const KEPT_MS = 3600000;   // how long an answer can still be asked for
 const HELD_LIMIT = 100;    // commands listened for at once, each on its own broker connection
 const held = new Map();    // by ticket: { reply, waiting, at }
 const sent = new Set();    // signatures of commands taken lately
+const waitingFor = new Set();   // topics with a command held on the broker
 const FRESH_MS = 600000;   // a board obeys nothing signed further than this from now
 const STARTED = Date.now();
 let listening = 0;
@@ -108,8 +110,8 @@ function answers(payload, path) {
     }
 }
 
-// Publishes one signed command. Resolves with the board's reply, or after 15 s with a ticket to
-// ask for it by: a sleeping board gets the command from the broker and answers when it wakes.
+// Publishes one signed command, retained, so the broker hands it to a sleeping board when it wakes.
+// Resolves with the board's reply, or after 15 s with a ticket to ask for it by.
 async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldMs = HELD_MS, noteMs = 1500 } = {}) {
     const [signature, counter, path] = message.split(' ');
     // `sent` is forgotten after an hour or a restart, so nothing from before those is taken
@@ -125,13 +127,19 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
     const ticket = crypto.randomBytes(32).toString('hex');
     const entry = { reply: null, waiting: true };
     let client, timer;
-    let published = false;
+    let published = false, claimed = false;
     let answered;
     try {
         client = await open();
         if (!await fromItsOwner(client, topic, message, noteMs)) {
             throw new BadRequest('That command is not signed by the key this board says it has. Check the key.');
         }
+        // The broker holds one message a topic, so a second command would silently replace the first
+        if (waitingFor.has(topic)) {
+            throw new BadRequest('A command is already waiting for this board. Send this one once the board has answered.');
+        }
+        waitingFor.add(topic);
+        claimed = true;
         answered = new Promise((resolve) => {
             client.on('message', (from, payload, packet) => {
                 const text = payload.toString().slice(0, 4000);
@@ -144,8 +152,10 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
         });
         await client.subscribeAsync(`${topic}/status/command`);
         published = true;   // from here it may be on the broker, whatever happens next
-        await client.publishAsync(`${topic}/signed`, message, { qos: 1 });
+        await client.publishAsync(`${topic}/signed`, message,
+            { qos: 1, retain: true, properties: { messageExpiryInterval: Math.ceil(heldMs / 1000) } });
     } catch (e) {
+        if (claimed) waitingFor.delete(topic);
         clearTimeout(timer);
         client?.end(true);
         listening--;
@@ -153,8 +163,14 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
         throw e;
     }
     held.set(ticket, entry);
-    answered.then(() => {
+    answered.then(async () => {
         clearTimeout(timer);
+        try {
+            await client.publishAsync(`${topic}/signed`, '', { qos: 1, retain: true });   // stop holding it
+        } catch (e) {
+            console.error(`My sensors: could not clear the command held for ${topic}, it expires by itself: ${e.message}`);
+        }
+        waitingFor.delete(topic);
         client.end(true);
         listening--;
         entry.waiting = false;

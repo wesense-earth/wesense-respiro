@@ -22,7 +22,8 @@ function broker() {
     client.subscribeAsync = async (filter) => {
         if (filter.startsWith('wesense/own/')) setImmediate(() => client.emit('message', `wesense/own/${ownerHex}/${MAC}`, Buffer.from('{}'), { retain: true }));
     };
-    client.publishAsync = async () => { client.published++; };
+    client.sends = [];   // every publish: [topic, message, options]
+    client.publishAsync = async (...send) => { client.sends.push(send); if (send[1]) client.published++; };
     client.unsubscribeAsync = async () => {};
     client.end = () => { client.ended = true; };
     return client;
@@ -72,4 +73,22 @@ test('an old command is not taken, nor one that may already be on the broker', a
     failing.publishAsync = async () => { throw new Error('lost the broker'); };
     await assert.rejects(relay(TOPIC, command(4), { open: async () => failing }), /lost the broker/);
     await assert.rejects(relay(TOPIC, command(4), { open: async () => broker() }), /already been sent/);
+});
+
+test('a command waits on the broker for a sleeping board, and is cleared once answered', async () => {
+    const client = broker();
+    await relay(TOPIC, command(5), { open: async () => client, quickMs: 5, heldMs: 1000 });
+    assert.deepStrictEqual(client.sends[0].slice(2), [{ qos: 1, retain: true, properties: { messageExpiryInterval: 1 } }]);
+    // the broker holds one message a topic, so a second would silently replace the first
+    const second = broker();
+    await assert.rejects(relay(TOPIC, command(6), { open: async () => second }), /already waiting/);
+    assert.equal(second.published, 0);
+    client.emit('message', REPLIES, reply('system/status'), { retain: false });
+    await later(5);
+    assert.deepStrictEqual(client.sends[1], [`${TOPIC}/signed`, '', { qos: 1, retain: true }]);
+    assert.ok(client.ended);
+    const third = broker();   // and the board takes commands again
+    await relay(TOPIC, command(6), { open: async () => third, quickMs: 5, heldMs: 10 });
+    await later(20);
+    assert.deepStrictEqual(third.sends[1], [`${TOPIC}/signed`, '', { qos: 1, retain: true }]);
 });
