@@ -857,7 +857,7 @@
             font-weight: 700;
         }
         .region-popup td:last-child, .popup-value, .room-metric-card .metric-value,
-        .contributing-sensor-reading, .sensor-readings, .contributing-sensor-id,
+        .sensor-readings, .contributing-sensor-id,
         #sidebarCurrentValue, .region-tooltip-content div {
             font-family: 'JetBrains Mono', ui-monospace, monospace;
         }
@@ -5109,22 +5109,6 @@
             flex-shrink: 0;
         }
 
-        .outdoor-sensor-card .sensor-header .sensor-status {
-            margin-left: auto;
-        }
-
-        .outdoor-sensor-card .sensor-status {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            flex-shrink: 0;
-        }
-        .outdoor-sensor-card .sensor-status.good { background: #22c55e; }
-        .outdoor-sensor-card .sensor-status.moderate { background: #f59e0b; }
-        .outdoor-sensor-card .sensor-status.warning { background: #f97316; }
-        .outdoor-sensor-card .sensor-status.critical { background: #ef4444; }
-        .outdoor-sensor-card .sensor-status.nodata { background: #64748b; }
-        .outdoor-sensor-card .sensor-status.info { background: #3b82f6; }
 
         .outdoor-sensor-card .sensor-values {
             display: flex;
@@ -5364,19 +5348,6 @@
             color: #64748b;
         }
 
-        .room-card-status {
-            width: 8px;
-            height: 8px;
-            border-radius: 50%;
-            flex-shrink: 0;
-        }
-
-        .room-card-status.good { background: #22c55e; }
-        .room-card-status.moderate { background: #f59e0b; }
-        .room-card-status.warning { background: #f97316; }
-        .room-card-status.critical { background: #ef4444; }
-        .room-card-status.nodata { background: #64748b; }
-        .room-card-status.info { background: #3b82f6; }
 
         .room-card-row {
             display: flex;
@@ -7124,18 +7095,10 @@
             margin-bottom: 4px;
         }
 
-        .contributing-sensor-name {
-            font-size: 12px;
+        .contributing-sensor-card .contributing-sensor-name {
+            font-size: 13px;
             font-weight: 600;
             color: var(--text-primary);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .contributing-sensor-card .contributing-sensor-name {
-            white-space: normal;
-            font-size: 13px;
         }
 
         .contributing-sensor-card .contributing-sensor-hw {
@@ -7177,6 +7140,13 @@
         .sensor-reading .metric-icon {
             width: 16px;
             height: 16px;
+        }
+
+        .outlier-badge {
+            font-size: 10px;
+            font-weight: 600;
+            color: #B33A3A;
+            margin-top: 4px;
         }
 
         body.dark-mode .contributing-sensor-card { background: var(--bg-primary); }
@@ -7394,47 +7364,6 @@
             gap: 8px;
         }
 
-        .contributing-sensor-item {
-            display: flex;
-            flex-direction: column;
-            padding: 10px 12px;
-            background: var(--bg-secondary);
-            border-radius: 8px;
-            border-left: 3px solid var(--accent-color);
-        }
-
-        .contributing-sensor-item.anomaly {
-            border-left-color: #D4A017;
-        }
-
-        .contributing-sensor-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-        }
-
-        .contributing-sensor-info {
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-            min-width: 0;
-            flex: 1;
-        }
-
-        .contributing-sensor-name {
-            font-size: 13px;
-            font-weight: 500;
-            color: var(--text-primary);
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-
-        .contributing-sensor-type {
-            font-size: 11px;
-            color: var(--text-muted);
-        }
-
         .contributing-sensor-hw {
             display: flex;
             flex-wrap: wrap;
@@ -7450,19 +7379,6 @@
             padding: 2px 6px;
             border-radius: 4px;
             white-space: nowrap;
-        }
-
-        .contributing-sensor-value {
-            display: flex;
-            flex-direction: column;
-            align-items: flex-end;
-            gap: 2px;
-        }
-
-        .contributing-sensor-reading {
-            font-size: 14px;
-            font-weight: 600;
-            color: var(--accent-color);
         }
 
         .contributing-sensor-diff {
@@ -7502,10 +7418,6 @@
             color: var(--text-secondary);
         }
 
-        .swarm-sensors-icon {
-            font-size: 14px;
-        }
-
         .swarm-sensors-title {
             font-weight: 600;
             color: #D4A017;
@@ -7517,52 +7429,7 @@
             margin-left: auto;
         }
 
-        .contributing-sensor-item .favorited-sensor-icon {
-            font-size: 10px;
-            margin-right: 4px;
-        }
-
-        .contributing-sensor-item.swarm-peer {
-            opacity: 0.85;
-            background: rgba(212, 160, 23, 0.05);
-        }
-
-        .contributing-sensor-item.swarm-peer .swarm-peer-icon {
-            font-size: 11px;
-            margin-right: 4px;
-        }
-
-        .contributing-sensor-item.swarm-peer.outlier {
-            background: rgba(179, 58, 58, 0.08);
-            border-left-color: #B33A3A;
-        }
-
-        .contributing-sensor-item.swarm-peer .outlier-badge {
-            font-size: 10px;
-            color: #B33A3A;
-            padding: 1px 6px;
-            background: rgba(179, 58, 58, 0.1);
-            border-radius: 4px;
-        }
-
         /* Stale peer styling */
-        .contributing-sensor-item.swarm-peer.stale {
-            opacity: 0.6;
-            background: rgba(141, 132, 120, 0.05);
-        }
-
-        .contributing-sensor-item.swarm-peer .stale-badge {
-            font-size: 10px;
-            color: #8D8478;
-            padding: 1px 6px;
-            background: rgba(141, 132, 120, 0.1);
-            border-radius: 4px;
-        }
-
-        .contributing-sensor-item .stale-text {
-            color: #8D8478 !important;
-        }
-
         /* Comparison Chart Section */
         .contributing-sensors-comparison {
             margin-top: 16px;
