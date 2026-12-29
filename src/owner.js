@@ -95,7 +95,8 @@ const KEPT_MS = 3600000;   // how long an answer can still be asked for
 const HELD_LIMIT = 100;    // commands listened for at once, each on its own broker connection
 const held = new Map();    // by ticket: { reply, waiting, at }
 const sent = new Set();    // signatures of commands taken lately
-const waitingFor = new Set();   // topics with a command held on the broker
+const waitingFor = new Set();   // "owner topic" of each command held on the broker
+const heldOn = new Map();       // by topic: the signature of the command the broker holds there
 const FRESH_MS = 600000;   // a board obeys nothing signed further than this from now
 const STARTED = Date.now();
 let listening = 0;
@@ -127,19 +128,22 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
     const ticket = crypto.randomBytes(32).toString('hex');
     const entry = { reply: null, waiting: true };
     let client, timer;
-    let published = false, claimed = false;
+    let published = false, claim;
     let answered;
     try {
         client = await open();
-        if (!await fromItsOwner(client, topic, message, noteMs)) {
+        const owner = await fromItsOwner(client, topic, message, noteMs);
+        if (!owner) {
             throw new BadRequest('That command is not signed by the key this board says it has. Check the key.');
         }
-        // The broker holds one message a topic, so a second command would silently replace the first
-        if (waitingFor.has(topic)) {
+        // The broker holds one message a topic, so a second command would silently replace the
+        // first. Per owner, as anyone can claim a board: another's claim must not lock this one out.
+        if (waitingFor.has(`${owner} ${topic}`)) {
             throw new BadRequest('A command is already waiting for this board. Send this one once the board has answered.');
         }
-        waitingFor.add(topic);
-        claimed = true;
+        claim = `${owner} ${topic}`;
+        waitingFor.add(claim);
+        heldOn.set(topic, signature);
         answered = new Promise((resolve) => {
             client.on('message', (from, payload, packet) => {
                 const text = payload.toString().slice(0, 4000);
@@ -155,7 +159,7 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
         await client.publishAsync(`${topic}/signed`, message,
             { qos: 1, retain: true, properties: { messageExpiryInterval: Math.ceil(heldMs / 1000) } });
     } catch (e) {
-        if (claimed) waitingFor.delete(topic);
+        waitingFor.delete(claim);
         clearTimeout(timer);
         client?.end(true);
         listening--;
@@ -165,12 +169,17 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
     held.set(ticket, entry);
     answered.then(async () => {
         clearTimeout(timer);
-        try {
-            await client.publishAsync(`${topic}/signed`, '', { qos: 1, retain: true });   // stop holding it
-        } catch (e) {
-            console.error(`My sensors: could not clear the command held for ${topic}, it expires by itself: ${e.message}`);
+        // Stop holding it, unless another has taken its place. Without a connection it just expires.
+        if (heldOn.get(topic) === signature) {
+            heldOn.delete(topic);
+            if (client.connected) {
+                await Promise.race([
+                    client.publishAsync(`${topic}/signed`, '', { qos: 1, retain: true }),
+                    new Promise((_, reject) => setTimeout(reject, 5000, new Error('timed out')).unref()),
+                ]).catch((e) => console.error(`My sensors: could not clear the command for ${topic}, it expires by itself: ${e.message}`));
+            }
         }
-        waitingFor.delete(topic);
+        waitingFor.delete(claim);
         client.end(true);
         listening--;
         entry.waiting = false;
@@ -180,7 +189,7 @@ async function relay(topic, message, { open = connect, quickMs = QUICK_MS, heldM
     return entry.reply === null ? { reply: null, ticket } : { reply: entry.reply };
 }
 
-// Whether the owner a board says it has signed this command. Boards say so in a retained note at
+// The key of the owner who signed this command, if a board says it has that one; else false. Boards say so in a retained note at
 // wesense/own/<owner public key>/<MAC>, and sign-check against that MAC (src/owner_command.h).
 async function fromItsOwner(client, topic, message, noteMs) {
     const mac = deviceId(topic).slice(-12);
@@ -194,7 +203,7 @@ async function fromItsOwner(client, topic, message, noteMs) {
             if (about !== mac || !/^[0-9a-f]{64}$/.test(owner)) return;
             const key = crypto.createPublicKey({ format: 'jwk',
                 key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(owner, 'hex').toString('base64url') } });
-            if (crypto.verify(null, signed, key, signature)) resolve(true);
+            if (crypto.verify(null, signed, key, signature)) resolve(owner);
         };
         client.on('message', heard);
         timer = setTimeout(resolve, noteMs, false);   // the notes are retained, so they arrive at once

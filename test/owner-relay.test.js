@@ -16,11 +16,12 @@ const command = (n, key = owner.privateKey, counter = signedAt + n) => {
 };
 const reply = (name) => Buffer.from(JSON.stringify({ command: name, status: 'SUCCESS', message: 'ok' }));
 
-function broker() {
+function broker(noteOwner = ownerHex) {
     const client = new EventEmitter();
+    client.connected = true;
     client.published = 0;
     client.subscribeAsync = async (filter) => {
-        if (filter.startsWith('wesense/own/')) setImmediate(() => client.emit('message', `wesense/own/${ownerHex}/${MAC}`, Buffer.from('{}'), { retain: true }));
+        if (filter.startsWith('wesense/own/')) setImmediate(() => client.emit('message', `wesense/own/${noteOwner}/${MAC}`, Buffer.from('{}'), { retain: true }));
     };
     client.sends = [];   // every publish: [topic, message, options]
     client.publishAsync = async (...send) => { client.sends.push(send); if (send[1]) client.published++; };
@@ -91,4 +92,30 @@ test('a command waits on the broker for a sleeping board, and is cleared once an
     await relay(TOPIC, command(6), { open: async () => third, quickMs: 5, heldMs: 10 });
     await later(20);
     assert.deepStrictEqual(third.sends[1], [`${TOPIC}/signed`, '', { qos: 1, retain: true }]);
+});
+
+// Anyone on the public login can publish a note saying a board is theirs, so another key must
+// neither lock the owner out nor, when its wait ends, clear the owner's command.
+test('another key claiming the board does not block or clear the owner\'s command', async () => {
+    const stranger = crypto.generateKeyPairSync('ed25519');
+    const hex = Buffer.from(stranger.publicKey.export({ format: 'jwk' }).x, 'base64url').toString('hex');
+    const theirs = broker(hex);
+    await relay(TOPIC, command(7, stranger.privateKey), { open: async () => theirs, quickMs: 5, heldMs: 30 });
+    const mine = broker();
+    await relay(TOPIC, command(8), { open: async () => mine, quickMs: 5, heldMs: 200 });
+    assert.equal(mine.published, 1);
+    await later(60);
+    assert.equal(theirs.sends.length, 1);   // gave up without clearing what is no longer theirs
+    await later(200);
+    assert.equal(mine.sends.length, 2);
+});
+
+test('a lost broker connection does not leave the board locked', async () => {
+    const client = broker();
+    await relay(TOPIC, command(9), { open: async () => client, quickMs: 5, heldMs: 20 });
+    client.connected = false;
+    client.publishAsync = () => new Promise(() => {});   // mqtt.js queues it for a reconnect that never comes
+    await later(40);
+    assert.ok(client.ended);
+    await relay(TOPIC, command(10), { open: async () => broker(), quickMs: 5, heldMs: 10 });
 });
