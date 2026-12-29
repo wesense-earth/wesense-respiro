@@ -131,17 +131,121 @@ function metricSensors(sensors, type, source) {
         .map(sensor => ({
         id: sensor.deviceId,
         name: sensor.name || sensor.deviceId,
-        value: listReadings([sensor]).find(r => r.type === type)?.value ?? null,
-        isIndoor: (sensor.deployment_type || '').toLowerCase() === 'indoor',
-        boardModel: sensor.board_model || null,
-        firmwareVersion: sensor.firmware_version || null,
-        sensorModel: sensor.readings[type].sensor_model || null
+        value: listReadings([sensor]).find(r => r.type === type)?.value ?? null
     }));
 }
 
-// The board and the firmware it runs, as the side panels label them
-function boardLabels(sensor) {
-    return [sensor.boardModel, sensor.firmwareVersion && `Firmware ${sensor.firmwareVersion}`].filter(Boolean);
+// The one card for a sensor in a side panel. `sensor` is its record from /api/sensors;
+// `extra` is markup a panel adds at the foot of the card.
+function sensorCardHtml(sensor, color, extra = '') {
+    const shortId = sensor.deviceId.length > 12 ? sensor.deviceId.slice(-8) : sensor.deviceId;
+    // The sensor's own name, so it can be told from others in the same area
+    const displayName = sensor.name !== sensor.deviceId ? sensor.name : shortId;
+    const title = [displayName, sensor.board_model].filter(Boolean).join(' - ');
+
+    // Status comes from the newest reading of any type
+    const newest = Math.max(...Object.values(sensor.readings || {}).map(r => Date.parse(r.timestamp) || 0));
+    const status = window.reportStatus(Date.now() - newest, getFreshnessThreshold(sensor.data_source));
+    const statusText = { live: 'Reporting', late: 'Late', lost: 'Not reporting' };
+    const statusLabel = `${statusText[status]}: ${newest > 0 ? `last reading ${new Date(newest).toLocaleString()}` : 'no readings'}`;
+
+    const deployment = (sensor.deployment_type || '').toLowerCase();
+    const radio = window.formatRadio(sensor.lora_radio);
+    const chip = (text, attributes = '') => `<span class="hw-chip"${attributes}>${escapeHtml(text)}</span>`;
+    const boardChips = [];
+    if (sensor.firmware_version) boardChips.push(chip(`Firmware ${sensor.firmware_version}`));
+    if (deployment) boardChips.push(chip(deployment[0].toUpperCase() + deployment.slice(1)));
+    if (radio) boardChips.push(`<span class="hw-chip lora" title="${escapeHtml(radio)}">LoRaWAN SF${escapeHtml(String(sensor.lora_radio[0]))}</span>`);
+
+    const values = listReadings([sensor]).filter(r => r.type !== 'battery_level').map(r => {
+        const icon = METRIC_ICONS[r.style.icon] ?? `<span class="sensor-reading-label">${escapeHtml(r.label)}</span>`;
+        return `<span class="sensor-reading ${r.style.css || ''}">${icon}${r.text}${escapeHtml(readingSuffix(r))}</span>`;
+    });
+
+    const names = { temperature: 'Temp', humidity: 'Humidity', co2: 'CO2', pressure: 'Pressure',
+        voc_index: 'VOC', nox_index: 'NOx', pm1_0: 'PM1', pm2_5: 'PM2.5', pm10: 'PM10' };
+    const hardware = Object.entries(names).filter(([type]) => sensor.readings?.[type]?.sensor_model)
+        .map(([type, name]) => chip(`${name}: ${sensor.readings[type].sensor_model}`));
+
+    return `
+        <div class="contributing-sensor-card" style="border-left: 3px solid ${color};">
+            <div class="contributing-sensor-header">
+                <span class="contributing-sensor-name">${escapeHtml(title)}</span>
+                <span class="sensor-status ${status}" role="img" title="${escapeHtml(statusLabel)}" aria-label="${escapeHtml(statusLabel)}"></span>
+            </div>
+            ${boardChips.length ? `<div class="contributing-sensor-hw">${boardChips.join('')}</div>` : ''}
+            <div class="sensor-readings">${values.join('') || 'No live readings'}</div>
+            <div class="sensor-battery" hidden></div>
+            ${hardware.length ? `<div class="sensor-hardware-label">Hardware Info</div><div class="contributing-sensor-hw">${hardware.join('')}</div>` : ''}
+            ${extra}
+            <div class="contributing-sensor-id">${escapeHtml(shortId)}</div>
+        </div>
+    `;
+}
+
+// Power source on each card in `container` (in the order of `sensors`): battery level and its trend
+// over the range, or mains
+function fillBatteries(container, sensors, range, spanMs) {
+    const slots = container.querySelectorAll('.sensor-battery');
+    sensors.forEach(async (sensor, idx) => {
+        const slot = slots[idx];
+        try {
+            const response = await fetch(`/api/history?device_id=${encodeURIComponent(sensor.deviceId)}&reading_type=battery_level&range=${range}`);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const points = (await response.json()).historyData || [];
+            const live = listReadings([sensor]);
+            const battery = live.find(r => r.type === 'battery_level');
+            // A reporting sensor is on mains if it says so, or sends no battery level at all
+            const mains = battery ? isMainsLevel(battery.value) : live.length > 0;
+            slot.hidden = !mains && points.length === 0;
+            if (!slot.hidden) slot.innerHTML = batteryHtml(points, range, spanMs, battery ? Math.round(battery.value) : null, mains);
+        } catch (error) {
+            console.error('Error loading battery history:', error);
+            slot.hidden = false;
+            slot.textContent = 'Battery history failed to load';
+        }
+    });
+}
+
+function batteryHtml(points, range, spanMs, level, mains) {
+    const colour = level == null ? '#8D8478' : level <= 20 ? '#B33A3A' : level <= 40 ? '#D4A017' : '#52B788';
+    const icon = mains
+        ? `<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true">
+            <path d="M3.5 0v4M8.5 0v4M6 10v4" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M1 4h10v2a5 4.5 0 0 1-10 0z" fill="currentColor"/>
+        </svg>`
+        : `<svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
+            <rect x="0.5" y="0.5" width="18" height="11" rx="2" fill="none" stroke="currentColor"/>
+            <rect x="19.5" y="3.5" width="2" height="5" fill="currentColor"/>
+            <rect x="2" y="2" width="${(Math.min(Math.max(level, 0), 100) * 0.15).toFixed(1)}" height="8" fill="${colour}"/>
+        </svg>`;
+    const text = mains ? 'PWR' : level == null ? '--' : `${level}%`;
+    const title = mains ? ' title="Mains powered"' : '';
+    const html = `${icon}<span class="sensor-battery-level"${title}>${text}</span>`;
+    // A board now on mains may still have battery history in the range
+    if (points.length === 0) return html;
+
+    const data = points.map(p => ({ t: new Date(p.timestamp || p.bucket).getTime(), v: Math.min(p.value, 100) }));
+    const values = data.map(d => d.v);
+    const low = Math.min(...values);
+    const high = Math.max(...values);
+
+    // At least 10 points tall, so 1% of noise does not look like a swing
+    const span = Math.max(high - low, 10);
+    const bottom = (low + high) / 2 - span / 2;
+    const end = Date.now();
+    const start = range === 'all' ? data[0].t : end - spanMs;
+    const line = data.map(d =>
+        `${((d.t - start) / (end - start || 1) * 100).toFixed(2)},${(22 - (d.v - bottom) / span * 20).toFixed(2)}`
+    ).join(' ');
+    const now = mains ? 'On mains power' : level == null ? 'Battery not reporting now' : `Battery ${text}`;
+    const label = `${now}, battery between ${Math.round(low)}% and ${Math.round(high)}% over ${range}`;
+
+    return `${html}
+        <svg class="sensor-battery-trend" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="${label}">
+            <title>${label}</title>
+            <polyline points="${line}" fill="none" stroke="${colour}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+        </svg>`;
 }
 
 // Sensor names, notes, units and links come from anyone on the network: escape them before they
@@ -1223,6 +1327,13 @@ class DetailsSidebar {
             ]);
             histories = own;
             peers = others.map(entry => entry.sensor);
+            if (peers.length > 0) {
+                // Peers arrive with a few values each; their cards need the whole record
+                const response = await fetch(`/api/sensors?devices=${peers.map(p => encodeURIComponent(p.deviceId)).join(',')}`);
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                const records = new Map((await response.json()).sensors.map(record => [record.deviceId, record]));
+                peers = peers.map(peer => ({ ...peer, record: records.get(peer.deviceId) }));
+            }
         } catch (error) {
             console.error('Error loading contributing sensors:', error);
             if (request !== this.listRequest) return;
@@ -1245,123 +1356,51 @@ class DetailsSidebar {
         // Generate colors for each sensor
         const sensorColors = this.generateSensorColors(sortedSensors.length);
 
+        const fromAverage = value => {
+            if (value == null) return '';
+            const diff = value - avg;
+            return `<div class="contributing-sensor-diff ${diff >= 0 ? 'positive' : 'negative'}">${diff >= 0 ? '+' : ''}${diff.toFixed(decimals)}${escapeHtml(config.unit)} from avg</div>`;
+        };
+        const records = newDashboardLayout.sensorRecords(sortedSensors.map(sensor => sensor.id));
+
         sortedSensors.forEach((sensor, index) => {
-            const diff = sensor.value - avg;
-            const isAnomaly = this.currentMetric === 'pressure' && sensor.value != null && Math.abs(diff) > 3;
-            const sensorColor = sensorColors[index];
-
-            const item = document.createElement('div');
-            item.className = `contributing-sensor-item${isAnomaly ? ' anomaly' : ''}`;
-            item.style.setProperty('--accent-color', sensorColor);
-            item.style.borderLeftColor = sensorColor;
-
-            const diffClass = diff >= 0 ? 'positive' : 'negative';
-            const diffSign = diff >= 0 ? '+' : '';
-            const canvasId = `sensorSparkline_${sensor.id.replace(/[^a-zA-Z0-9]/g, '_')}`;
-
-            // Build hardware info line
-            const hwParts = boardLabels(sensor);
-            if (sensor.sensorModel) hwParts.push(sensor.sensorModel);
-            const hwInfo = hwParts.length > 0 ? hwParts.join(' / ') : null;
-
-            item.innerHTML = `
-                <div class="contributing-sensor-row">
-                    <div class="contributing-sensor-info">
-                        <span class="contributing-sensor-name">
-                            <span class="favorited-sensor-icon">⭐</span>
-                            ${escapeHtml(sensor.name)}
-                        </span>
-                        <span class="contributing-sensor-type">${sensor.isIndoor ? 'Indoor' : 'Outdoor'}</span>
-                        ${hwInfo ? `<span class="contributing-sensor-hw">${escapeHtml(hwInfo)}</span>` : ''}
-                    </div>
-                    <div class="contributing-sensor-value">
-                        <span class="contributing-sensor-reading" style="color: ${sensorColor}">${sensor.value == null ? 'No live reading' : sensor.value.toFixed(decimals) + escapeHtml(config.unit)}</span>
-                        ${sensor.value == null ? '' : `<span class="contributing-sensor-diff ${diffClass}">${diffSign}${diff.toFixed(decimals)} from avg</span>`}
-                    </div>
-                </div>
-                <div class="contributing-sensor-chart">
-                    <canvas id="${canvasId}"></canvas>
-                </div>
-            `;
-            list.appendChild(item);
-
             // Store sensor info for chart rendering
-            sensor.canvasId = canvasId;
-            sensor.color = sensorColor;
+            sensor.canvasId = `sensorSparkline_${sensor.id.replace(/[^a-zA-Z0-9]/g, '_')}`;
+            sensor.color = sensorColors[index];
+            list.insertAdjacentHTML('beforeend', sensorCardHtml(records[index], sensor.color,
+                `${fromAverage(sensor.value)}<div class="contributing-sensor-chart"><canvas id="${sensor.canvasId}"></canvas></div>`));
         });
 
         // Add swarm sensors section if we have any
         if (peers.length > 0) {
-            // Separate fresh and stale peers
-            const freshPeers = peers.filter(s => s.is_fresh !== false);
-            const stalePeers = peers.filter(s => s.is_fresh === false);
+            // Fresh peers first, then by value
+            const sortedPeers = [...peers].sort((a, b) =>
+                (a.is_fresh === false) - (b.is_fresh === false) || (b.value || 0) - (a.value || 0));
+            const freshCount = sortedPeers.filter(peer => peer.is_fresh !== false).length;
+            const staleCount = sortedPeers.length - freshCount;
 
-            // Add separator and swarm section header
-            const swarmHeader = document.createElement('div');
-            swarmHeader.className = 'swarm-sensors-header';
-            const headerCount = stalePeers.length > 0
-                ? `${freshPeers.length} active, ${stalePeers.length} offline`
-                : `${freshPeers.length} sensor${freshPeers.length !== 1 ? 's' : ''}`;
-            swarmHeader.innerHTML = `
-                <span class="swarm-sensors-icon">🐝</span>
-                <span class="swarm-sensors-title">Swarm Peers</span>
-                <span class="swarm-sensors-count">${headerCount}</span>
-            `;
-            list.appendChild(swarmHeader);
+            const headerCount = staleCount > 0
+                ? `${freshCount} active, ${staleCount} offline`
+                : `${freshCount} sensor${freshCount !== 1 ? 's' : ''}`;
+            list.insertAdjacentHTML('beforeend', `
+                <div class="swarm-sensors-header">
+                    <span class="swarm-sensors-title">Swarm Peers</span>
+                    <span class="swarm-sensors-count">${headerCount}</span>
+                </div>`);
 
-            // Sort swarm sensors: fresh first, then by value
-            const sortedSwarmSensors = [...peers].sort((a, b) => {
-                // Fresh sensors first
-                if (a.is_fresh !== false && b.is_fresh === false) return -1;
-                if (a.is_fresh === false && b.is_fresh !== false) return 1;
-                // Then by value
-                return (b.value || 0) - (a.value || 0);
-            });
-            const swarmColors = this.generateSensorColors(sortedSwarmSensors.length);
-
-            sortedSwarmSensors.forEach((sensor, index) => {
-                const diff = (sensor.value || 0) - avg;
-                const sensorColor = swarmColors[index];
-                const isOutlier = sensor.is_outlier;
-                const isStale = sensor.is_fresh === false;
-
-                const item = document.createElement('div');
-                item.className = `contributing-sensor-item swarm-peer${isOutlier ? ' outlier' : ''}${isStale ? ' stale' : ''}`;
-                item.style.setProperty('--accent-color', sensorColor);
-                item.style.borderLeftColor = isStale ? '#8D8478' : '#D4A017'; // Gray for stale, amber for fresh
-
-                const diffClass = diff >= 0 ? 'positive' : 'negative';
-                const diffSign = diff >= 0 ? '+' : '';
-
-                // Calculate time since last reading for stale sensors
-                let staleInfo = '';
-                if (isStale && sensor.timestamp) {
-                    const timeSince = this.formatTimeSince(sensor.timestamp);
-                    staleInfo = `<span class="contributing-sensor-type stale-badge">Offline ${timeSince}</span>`;
-                }
-
-                item.innerHTML = `
-                    <div class="contributing-sensor-row">
-                        <div class="contributing-sensor-info">
-                            <span class="contributing-sensor-name${isStale ? ' stale-text' : ''}">
-                                <span class="swarm-peer-icon">${isStale ? '💤' : '🐝'}</span>
-                                ${escapeHtml(sensor.name || sensor.deviceId)}
-                            </span>
-                            ${isOutlier ? '<span class="contributing-sensor-type outlier-badge">⚠️ Outlier</span>' : ''}
-                            ${staleInfo}
-                        </div>
-                        <div class="contributing-sensor-value">
-                            <span class="contributing-sensor-reading${isStale ? ' stale-text' : ''}" style="color: ${isStale ? '#8D8478' : sensorColor}">${sensor.value?.toFixed(decimals) ?? '--'}${escapeHtml(config.unit)}</span>
-                            ${!isStale ? `<span class="contributing-sensor-diff ${diffClass}">${diffSign}${diff.toFixed(decimals)} from avg</span>` : ''}
-                        </div>
-                    </div>
-                `;
-                list.appendChild(item);
+            sortedPeers.forEach(peer => {
+                const stale = peer.is_fresh === false;
+                const extra = (peer.is_outlier ? '<div class="outlier-badge">Outlier</div>' : '')
+                    + (stale ? '' : fromAverage(peer.value));
+                list.insertAdjacentHTML('beforeend', sensorCardHtml(peer.record, stale ? '#8D8478' : '#D4A017', extra));
+                records.push(peer.record);
             });
 
             // Update total count to include only fresh swarm sensors
-            countEl.textContent = `${sortedSensors.length} + ${freshPeers.length}`;
+            countEl.textContent = `${sortedSensors.length} + ${freshCount}`;
         }
+
+        fillBatteries(list, records, this.currentTimeRange, this.getTimeRangeMs(this.currentTimeRange));
 
         // Fetch historical data and render charts with consistent time bounds
         const timeRangeMs = this.getTimeRangeMs(this.currentTimeRange);
@@ -2733,7 +2772,6 @@ class RoomDetailsSidebar {
         const container = document.getElementById('roomHardwareInfo');
         if (!container) return;
 
-        this.shownSensors = sensors;
         if (sensors.length === 0) {
             container.innerHTML = '<div class="device-info-item">No sensors have this reading in the selected timeframe</div>';
             return;
@@ -2742,59 +2780,9 @@ class RoomDetailsSidebar {
         // Color palette for sensor display
         const sensorColors = PANEL_SENSOR_COLORS;
 
-        // Model labels for hardware info
-        const modelLabels = {
-            temperature: 'Temp',
-            humidity: 'Humidity',
-            co2: 'CO2',
-            pressure: 'Pressure',
-            voc: 'VOC',
-            pm1: 'PM1',
-            pm25: 'PM2.5',
-            pm10: 'PM10'
-        };
-
-        const statusText = { live: 'Reporting', late: 'Late', lost: 'Not reporting' };
-        const sensorCardsHtml = sensors.map((sensor, idx) => {
-            const color = sensorColors[idx % sensorColors.length];
-            const shortId = sensor.deviceId.length > 12 ? sensor.deviceId.slice(-8) : sensor.deviceId;
-            // Show original sensor name (not cleaned) so user can identify which physical sensor
-            const displayName = sensor.name !== sensor.deviceId ? sensor.name : shortId;
-            const title = [displayName, sensor.boardModel].filter(Boolean).join(' - ');
-
-            // Status comes from the newest reading of any type
-            const newest = Math.max(...Object.values(sensor.readings || {}).map(r => Date.parse(r.timestamp) || 0));
-            const status = window.reportStatus(Date.now() - newest, getFreshnessThreshold(sensor.data_source));
-            const seen = newest > 0 ? `last reading ${new Date(newest).toLocaleString()}` : 'no readings';
-            const statusLabel = `${statusText[status]}: ${seen}`;
-
-            const radio = window.formatRadio(sensor.loraRadio);
-            const boardChips = [];
-            if (sensor.firmwareVersion) boardChips.push(`<span class="hw-chip">Firmware ${escapeHtml(sensor.firmwareVersion)}</span>`);
-            if (radio) boardChips.push(`<span class="hw-chip lora" title="${escapeHtml(radio)}">LoRaWAN SF${escapeHtml(String(sensor.loraRadio[0]))}</span>`);
-
-            const values = listReadings([sensor]).filter(r => r.type !== 'battery_level').map(r => {
-                const icon = METRIC_ICONS[r.style.icon] ?? `<span class="sensor-reading-label">${escapeHtml(r.label)}</span>`;
-                return `<span class="sensor-reading ${r.style.css || ''}">${icon}${r.text}${escapeHtml(readingSuffix(r))}</span>`;
-            });
-
-            const sensorModels = Object.entries(sensor.sensorModels || {}).filter(([, model]) => model)
-                .map(([type, model]) => `<span class="hw-chip">${escapeHtml(modelLabels[type] || type)}: ${escapeHtml(model)}</span>`);
-
-            return `
-                <div class="contributing-sensor-card" style="border-left: 3px solid ${color};">
-                    <div class="contributing-sensor-header">
-                        <span class="contributing-sensor-name">${escapeHtml(title)}</span>
-                        <span class="sensor-status ${status}" role="img" title="${escapeHtml(statusLabel)}" aria-label="${escapeHtml(statusLabel)}"></span>
-                    </div>
-                    ${boardChips.length ? `<div class="contributing-sensor-hw">${boardChips.join('')}</div>` : ''}
-                    <div class="sensor-readings">${values.join('') || 'No live readings'}</div>
-                    <div class="sensor-battery" hidden></div>
-                    ${sensorModels.length ? `<div class="sensor-hardware-label">Hardware Info</div><div class="contributing-sensor-hw">${sensorModels.join('')}</div>` : ''}
-                    <div class="contributing-sensor-id">${escapeHtml(shortId)}</div>
-                </div>
-            `;
-        }).join('');
+        const records = newDashboardLayout.sensorRecords(sensors.map(sensor => sensor.deviceId));
+        const sensorCardsHtml = records.map((record, idx) =>
+            sensorCardHtml(record, sensorColors[idx % sensorColors.length])).join('');
 
         const headerText = sensors.length > 1
             ? `Contributing Sensors (${sensors.length})`
@@ -2809,76 +2797,7 @@ class RoomDetailsSidebar {
             </div>
         `;
 
-        this.loadBatteries();
-    }
-
-    // Power source: battery level and its trend over the selected range, or mains
-    async loadBatteries() {
-        const sensors = this.shownSensors;
-        const slots = document.querySelectorAll('#roomHardwareInfo .sensor-battery');
-        const range = this.currentTimeRange;
-
-        await Promise.all(sensors.map(async (sensor, idx) => {
-            const slot = slots[idx];
-            if (!slot) return;
-            try {
-                const response = await fetch(`/api/history?device_id=${encodeURIComponent(sensor.deviceId)}&reading_type=battery_level&range=${range}`);
-                if (!response.ok) throw new Error(`HTTP ${response.status}`);
-                const points = (await response.json()).historyData || [];
-                if (range !== this.currentTimeRange) return;  // a newer request owns the slot
-                const live = listReadings([sensor]);
-                const battery = live.find(r => r.type === 'battery_level');
-                // A reporting sensor is on mains if it says so, or sends no battery level at all
-                const mains = battery ? isMainsLevel(battery.value) : live.length > 0;
-                slot.hidden = !mains && points.length === 0;
-                if (!slot.hidden) slot.innerHTML = this.batteryHtml(points, range, battery ? Math.round(battery.value) : null, mains);
-            } catch (error) {
-                console.error('Error loading battery history:', error);
-                slot.hidden = false;
-                slot.textContent = 'Battery history failed to load';
-            }
-        }));
-    }
-
-    batteryHtml(points, range, level, mains) {
-        const colour = level == null ? '#8D8478' : level <= 20 ? '#B33A3A' : level <= 40 ? '#D4A017' : '#52B788';
-        const icon = mains
-            ? `<svg width="12" height="14" viewBox="0 0 12 14" aria-hidden="true">
-                <path d="M3.5 0v4M8.5 0v4M6 10v4" stroke="currentColor" stroke-width="1.5"/>
-                <path d="M1 4h10v2a5 4.5 0 0 1-10 0z" fill="currentColor"/>
-            </svg>`
-            : `<svg width="22" height="12" viewBox="0 0 22 12" aria-hidden="true">
-                <rect x="0.5" y="0.5" width="18" height="11" rx="2" fill="none" stroke="currentColor"/>
-                <rect x="19.5" y="3.5" width="2" height="5" fill="currentColor"/>
-                <rect x="2" y="2" width="${(Math.min(Math.max(level, 0), 100) * 0.15).toFixed(1)}" height="8" fill="${colour}"/>
-            </svg>`;
-        const text = mains ? 'PWR' : level == null ? '--' : `${level}%`;
-        const title = mains ? ' title="Mains powered"' : '';
-        const html = `${icon}<span class="sensor-battery-level"${title}>${text}</span>`;
-        // A board now on mains may still have battery history in the range
-        if (points.length === 0) return html;
-
-        const data = points.map(p => ({ t: new Date(p.timestamp || p.bucket).getTime(), v: Math.min(p.value, 100) }));
-        const values = data.map(d => d.v);
-        const low = Math.min(...values);
-        const high = Math.max(...values);
-
-        // At least 10 points tall, so 1% of noise does not look like a swing
-        const span = Math.max(high - low, 10);
-        const bottom = (low + high) / 2 - span / 2;
-        const end = Date.now();
-        const start = range === 'all' ? data[0].t : end - this.getTimeRangeMs(range);
-        const line = data.map(d =>
-            `${((d.t - start) / (end - start || 1) * 100).toFixed(2)},${(22 - (d.v - bottom) / span * 20).toFixed(2)}`
-        ).join(' ');
-        const now = mains ? 'On mains power' : level == null ? 'Battery not reporting now' : `Battery ${text}`;
-        const label = `${now}, battery between ${Math.round(low)}% and ${Math.round(high)}% over ${range}`;
-
-        return `${html}
-            <svg class="sensor-battery-trend" viewBox="0 0 100 24" preserveAspectRatio="none" role="img" aria-label="${label}">
-                <title>${label}</title>
-                <polyline points="${line}" fill="none" stroke="${colour}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
-            </svg>`;
+        fillBatteries(container, records, this.currentTimeRange, this.getTimeRangeMs(this.currentTimeRange));
     }
 
 }
@@ -5586,6 +5505,12 @@ class NewDashboardLayout {
         }
     }
 
+    // The /api/sensors records of dashboard sensors, in the order asked
+    sensorRecords(ids) {
+        const byId = new Map(this.currentAggregates.dashboardSensors.map(sensor => [sensor.deviceId, sensor]));
+        return ids.map(id => byId.get(id));
+    }
+
     // The value row shared by every area card, indoor and outdoor
     readingValuesHtml(sensors) {
         const values = areaReadings(Object.values(sensors)).map(r => {
@@ -5713,7 +5638,6 @@ class NewDashboardLayout {
                     <span class="room-type-icon-wrapper">${roomTypeIcon}</span>
                     <span class="room-card-name" title="${escapeHtml(roomName)}">${escapeHtml(extractRoomDisplayName(roomName))}</span>
                     ${this.sensorCountBadge(room.sensors)}
-                    <span class="room-card-status ${insight.class}"></span>
                 </div>
                 <div class="room-card-row">${this.readingValuesHtml(room.sensors)}</div>
                 <div class="room-card-insight ${insight.class}">
@@ -5847,7 +5771,6 @@ class NewDashboardLayout {
                     <span class="room-type-icon-wrapper">${areaTypeIcon}</span>
                     <span class="sensor-name" title="${escapeHtml(areaName)}">${escapeHtml(extractRoomDisplayName(areaName))}</span>
                     ${this.sensorCountBadge(area.sensors)}
-                    <span class="sensor-status ${insight.class}"></span>
                 </div>
                 <div class="sensor-values">${this.readingValuesHtml(area.sensors)}</div>
                 <div class="sensor-insight ${insight.class}">
@@ -13286,9 +13209,6 @@ class Respiro {
                         co2: null,
                         voc: null,
                         pressure: null,
-                        boardModel: sensor.board_model || null,
-                        firmwareVersion: sensor.firmware_version || null,
-                        loraRadio: sensor.lora_radio || null,
                         sensorModels: {},  // Per-reading-type sensor models
                         lastUpdate: null,      // Most recent FRESH reading timestamp
                         lastSeenTimestamp: null, // Most recent ANY reading timestamp (for removal logic)
@@ -13412,9 +13332,6 @@ class Respiro {
                         co2: null,
                         voc: null,
                         pressure: null,
-                        boardModel: sensor.board_model || null,
-                        firmwareVersion: sensor.firmware_version || null,
-                        loraRadio: sensor.lora_radio || null,
                         sensorModels: {},
                         lastUpdate: null,
                         lastSeenTimestamp: null,
@@ -13433,9 +13350,6 @@ class Respiro {
                 areaSensor.co2 = outdoorSensor.co2;
                 areaSensor.voc = outdoorSensor.voc;
                 areaSensor.pressure = outdoorSensor.pressure;
-                areaSensor.boardModel = outdoorSensor.boardModel;
-                areaSensor.firmwareVersion = outdoorSensor.firmwareVersion;
-                areaSensor.loraRadio = outdoorSensor.loraRadio;
                 areaSensor.sensorModels = { ...outdoorSensor.sensorModels };
                 areaSensor.lastUpdate = outdoorSensor.lastUpdate;
                 areaSensor.lastSeenTimestamp = outdoorSensor.lastSeenTimestamp;
@@ -13506,9 +13420,6 @@ class Respiro {
                         pm1: null,
                         pm25: null,
                         pm10: null,
-                        boardModel: sensor.board_model || null,
-                        firmwareVersion: sensor.firmware_version || null,
-                        loraRadio: sensor.lora_radio || null,
                         sensorModels: {},
                         lastUpdate: null,
                         lastSeenTimestamp: null,
