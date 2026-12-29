@@ -7113,7 +7113,6 @@
         .sensor-status {
             width: 9px;
             height: 9px;
-            margin-left: 8px;
             border-radius: 50%;
             flex-shrink: 0;
         }
@@ -7121,6 +7120,20 @@
         .sensor-status.live { background: #52B788; }
         .sensor-status.late { background: #D4A017; }
         .sensor-status.lost { background: #B33A3A; }
+
+        .sensor-seen {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            margin-left: 8px;
+            flex-shrink: 0;
+            font-size: 11px;
+            color: var(--text-muted);
+        }
+
+        .sensor-seen.late { color: #D4A017; }
+        .sensor-seen.lost { color: #B33A3A; }
+        body:not(.dark-mode) .sensor-seen.late { color: #8B6914; }
 
         .sensor-readings {
             display: flex;

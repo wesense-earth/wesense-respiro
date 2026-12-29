@@ -171,7 +171,10 @@ function sensorCardHtml(sensor, color, extra = '') {
         <div class="contributing-sensor-card" style="border-left: 3px solid ${color};">
             <div class="contributing-sensor-header">
                 <span class="contributing-sensor-name">${escapeHtml(title)}</span>
-                <span class="sensor-status ${status}" role="img" title="${escapeHtml(statusLabel)}" aria-label="${escapeHtml(statusLabel)}"></span>
+                <span class="sensor-seen ${status}" title="${escapeHtml(statusLabel)}" aria-label="${escapeHtml(statusLabel)}">
+                    ${newest > 0 ? window.app.getTimeAgo(newest).toLowerCase() : 'never'}
+                    <span class="sensor-status ${status}"></span>
+                </span>
             </div>
             ${boardChips.length ? `<div class="contributing-sensor-hw">${boardChips.join('')}</div>` : ''}
             <div class="sensor-readings">${values.join('') || 'No live readings'}</div>
