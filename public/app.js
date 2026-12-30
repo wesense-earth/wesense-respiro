@@ -6497,10 +6497,10 @@ const SensorQuality = {
         'CM1106-C': { stars: 1, priority: 3, type: 'co2' },
 
         // Pressure - Priority 1 (4-star, no 5-star zero-cal option)
-        'MS5611': { stars: 4, priority: 1, type: 'pressure' },
+        'MS5611': { stars: 4, priority: 2, type: 'pressure' },
         // Pressure - Priority 2 (4-star)
-        'BMP390': { stars: 4, priority: 2, type: 'pressure' },
-        'BMP390L': { stars: 4, priority: 2, type: 'pressure' },
+        'BMP390': { stars: 4, priority: 1, type: 'pressure' },
+        'BMP390L': { stars: 4, priority: 1, type: 'pressure' },
         // Pressure - Not Recommended (3-star)
         'BMP280': { stars: 3, priority: 3, type: 'pressure' },
         // BME680 pressure already covered above
